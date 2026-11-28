@@ -1,151 +1,107 @@
 package com.pubg.imobile.ui.screens
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
-import com.pubg.imobile.model.SpraySample
+import com.pubg.imobile.model.SprayProfile
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.GhostButton
-import com.pubg.imobile.ui.components.Note
-import com.pubg.imobile.ui.components.OptionChips
-import com.pubg.imobile.ui.components.PrimaryButton
-import com.pubg.imobile.ui.components.ScreenScaffold
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.StatRow
-import com.pubg.imobile.ui.theme.AccentGreen
-import kotlin.math.abs
+import com.pubg.imobile.ui.components.Caption
+import com.pubg.imobile.ui.components.CompanionScreen
+import com.pubg.imobile.ui.components.PanelCard
 
 @Composable
 fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
-    val settings by viewModel.settings.collectAsState()
+    val recorder by viewModel.recorder.collectAsState()
     val profiles by viewModel.sprays.collectAsState()
-    val weapons = viewModel.weapons
-    val weapon = settings.activeWeapon
 
-    val samples = remember { mutableStateListOf<SpraySample>() }
-    var recording by remember { mutableStateOf(false) }
-    var startedAt by remember { mutableLongStateOf(0L) }
-    var lastY by remember { mutableFloatStateOf(0f) }
+    val stored: SprayProfile? = profiles[recorder.weapon]
+    val curve = stored?.takeIf { !it.generic }?.samples.orEmpty()
+    val pending = recorder.pending
 
-    val storedCurve = profiles[weapon]?.samples?.map { it.dy } ?: emptyList()
+    CompanionScreen(title = "Spray recorder", subtitle = "Three takes per weapon, then the curve is yours", onBack = onBack) {
 
-    ScreenScaffold(
-        title = "Spray recorder",
-        subtitle = "Hold and drag downward to imitate a burst",
-        onBack = onBack
-    ) {
-        SectionCard("Weapon") {
-            OptionChips(
-                options = weapons,
-                selected = weapons.indexOf(weapon).coerceAtLeast(0)
-            ) { index -> viewModel.setWeapon(weapons[index]); samples.clear() }
-            StatRow("Recordings", viewModel.recordingsFor(weapon).toString())
-            StatRow("Curve", if (viewModel.isGeneric(weapon)) "generic fallback" else "recorded")
+        PanelCard(title = "How to record") {
+            Caption("Stand still, aim at a wall, press Record, then hold fire and do not drag. The companion samples the pull it applies and stores the shape. Repeats are rescaled per shot so it never looks machine-perfect.")
+            Caption("A weapon with no takes falls back to the generic default curve.")
         }
 
-        SectionCard("Record", Modifier) {
-            Text(
-                "Three takes per weapon fill the profile.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(6.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
-                    .pointerInput(weapon) {
-                        detectDragGestures(
-                            onDragStart = {
-                                samples.clear()
-                                recording = true
-                                startedAt = SystemClock.elapsedRealtime()
-                                lastY = it.y
-                            },
-                            onDragEnd = { recording = false },
-                            onDragCancel = { recording = false }
-                        ) { change, _ ->
-                            val now = change.position.y
-                            val delta = now - lastY
-                            if (abs(delta) >= 0.8f) {
-                                val elapsed = SystemClock.elapsedRealtime() - startedAt
-                                if (elapsed <= 3000L) {
-                                    val t = (elapsed / 3000f).coerceIn(0f, 1f)
-                                    samples.add(SpraySample(t = t, dy = delta))
-                                    lastY = now
-                                }
-                            }
-                            change.consume()
-                        }
-                    }
-                    .padding(12.dp)
-            ) {
-                Text(
-                    if (recording) "Recording… ${samples.size} samples"
-                    else "Press here and drag down",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            PrimaryButton(
-                text = "Save take (${samples.size})",
-                onClick = {
-                    viewModel.recordSpray(weapon, samples.toList())
-                    samples.clear()
-                },
-                enabled = samples.size >= 3
-            )
-            Spacer(Modifier.height(6.dp))
-            GhostButton("Clear") { samples.clear() }
-        }
-
-        SectionCard("Stored curve") {
-            if (storedCurve.isEmpty()) {
-                Note("Nothing recorded yet for $weapon — the generic curve is used.")
-            } else {
-                Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-                    val maxValue = storedCurve.maxOrNull() ?: 1f
-                    val stepX = size.width / (storedCurve.size - 1).coerceAtLeast(1)
-                    var previous = Offset(0f, size.height)
-                    storedCurve.forEachIndexed { index, value ->
-                        val point = Offset(
-                            index * stepX,
-                            size.height - (value / maxValue.coerceAtLeast(0.01f)) * size.height * 0.9f
-                        )
-                        drawLine(AccentGreen, previous, point, strokeWidth = 3f)
-                        previous = point
-                    }
+        PanelCard(title = "Weapon") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                viewModel.weapons().take(4).forEach { weapon ->
+                    FilterChip(
+                        selected = recorder.weapon == weapon,
+                        onClick = { viewModel.setWeapon(weapon) },
+                        label = { Text(weapon) }
+                    )
                 }
             }
-            GhostButton("Delete recorded curve for $weapon") { viewModel.clearSpray(weapon) }
-            Note(
-                "The recorded samples replace the generic curve and are replayed with a small random " +
-                    "rescale per shot, so no two drags are identical."
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                viewModel.weapons().drop(4).forEach { weapon ->
+                    FilterChip(
+                        selected = recorder.weapon == weapon,
+                        onClick = { viewModel.setWeapon(weapon) },
+                        label = { Text(weapon) }
+                    )
+                }
+            }
         }
+
+        PanelCard(title = "Curve — ${recorder.weapon}") {
+            Caption(
+                when {
+                    stored == null || stored.generic -> "Generic default curve in use."
+                    else -> "Your curve, ${stored.recordings} take(s) stored, ${stored.samples.size} samples."
+                }
+            )
+            Plot(points = if (pending.isNotEmpty()) pending.map { it.dy } else curve.map { it.dy })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { if (recorder.recording) viewModel.stopRecording() else viewModel.startRecording() },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (recorder.recording) "Stop take" else "Record take ${recorder.takes + 1}") }
+                OutlinedButton(onClick = { viewModel.clearWeapon(recorder.weapon) }, modifier = Modifier.weight(1f)) {
+                    Text("Clear weapon")
+                }
+            }
+            recorder.message?.let { Caption(it, MaterialTheme.colorScheme.primary) }
+        }
+    }
+}
+
+@Composable
+private fun Plot(points: List<Float>) {
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(120.dp)
+    ) {
+        if (points.size < 2) {
+            drawLine(Color.DarkGray, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2f)
+            return@Canvas
+        }
+        val max = points.max().coerceAtLeast(1f)
+        val path = Path()
+        points.forEachIndexed { index, value ->
+            val x = size.width * index / (points.size - 1).toFloat()
+            val y = size.height - (value / max) * size.height
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, accent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
     }
 }

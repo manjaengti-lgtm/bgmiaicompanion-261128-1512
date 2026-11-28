@@ -28,6 +28,8 @@ import com.pubg.imobile.model.HealthReading
 import com.pubg.imobile.model.HudMap
 import com.pubg.imobile.model.HudRegion
 import com.pubg.imobile.model.NormProfile
+import com.pubg.imobile.model.Provider
+import com.pubg.imobile.model.SceneClass
 import com.pubg.imobile.model.SecurityEventType
 import com.pubg.imobile.model.Track
 import com.pubg.imobile.model.modelById
@@ -50,6 +52,8 @@ data class EngineState(
     val captureActive: Boolean = false,
     val backend: String = "—",
     val profile: NormProfile = NormProfile.NEUTRAL,
+    val scene: SceneClass = SceneClass.MATCH,
+    val sceneConfidence: Float = 0f,
     val fps: Float = 0f,
     val latencyMs: Float = 0f,
     val dropped: Int = 0,
@@ -134,12 +138,40 @@ class CompanionEngine(
     private var sprayIndex = 0
     private var hudMap: HudMap? = null
 
+    @Volatile
+    private var appliedThermalStep = 0
+
+    /** Last drag actually dispatched, so the spray recorder samples real live motion. */
+    @Volatile
+    var lastAimDragX: Float = 0f
+        private set
+
+    @Volatile
+    var lastAimDragY: Float = 0f
+        private set
+
     private val powerManager = context.getSystemService(PowerManager::class.java)
+
     private val thermalListener = PowerManager.OnThermalStatusChangedListener { status ->
         val label = thermalLabel(status)
         _state.value = _state.value.copy(thermal = label, thermalSeverity = status)
         if (status >= PowerManager.THERMAL_STATUS_MODERATE) {
             log.log(SecurityEventType.THERMAL_WARNING, "WARN", "status" to label)
+        }
+        if (status >= PowerManager.THERMAL_STATUS_SEVERE && cfg.thermalStepDown && appliedThermalStep < status) {
+            appliedThermalStep = status
+            scope.launch {
+                settings.update { current ->
+                    current.copy(
+                        targetFps = when {
+                            current.targetFps > 90 -> 90
+                            current.targetFps > 60 -> 60
+                            current.targetFps > 30 -> 30
+                            else -> 30
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -188,7 +220,7 @@ class CompanionEngine(
             return StartOutcome.Failed(message)
         }
         val info = modelById(modelId)
-        val preferred = if (config.preferNnapi) Backend.NNAPI else Backend.CPU
+        val preferred = if (config.provider == Provider.CPU) Backend.CPU else Backend.NNAPI
         val backendResult = detector.load(loaded.getOrThrow(), info.inputSize, info.labels.size, preferred)
         if (backendResult.isFailure) {
             val message = backendResult.exceptionOrNull()?.message ?: "Model failed to initialise"
@@ -270,7 +302,7 @@ class CompanionEngine(
         imageReader = reader
         reader.setOnImageAvailableListener({ r -> onImageAvailable(r) }, handler)
 
-        val display = mediaProjection.createVirtualDisplay(
+        virtualDisplay = mediaProjection.createVirtualDisplay(
             "companion-capture",
             captureW,
             captureH,
@@ -280,15 +312,11 @@ class CompanionEngine(
             null,
             handler
         )
-        virtualDisplay = display
 
         val stored = HudCloak.load(cfg.hudMapsJson)
         val resolutionChanged = cfg.lastScreenWidth != fullW || cfg.lastScreenHeight != fullH
-        hudMap = if (resolutionChanged) {
-            HudCloak.default(fullW, fullH)
-        } else {
-            HudCloak.forScreen(stored, fullW, fullH)
-        }
+        hudMap = if (resolutionChanged) HudCloak.default(fullW, fullH)
+        else HudCloak.forScreen(stored, fullW, fullH)
         val map = hudMap
         if (map != null) {
             scope.launch {
@@ -368,12 +396,18 @@ class CompanionEngine(
         val thread = Thread {
             while (running) {
                 val frame = queue.take(80) ?: continue
+                val started = SystemClock.elapsedRealtime()
                 try {
                     processFrame(frame)
                 } catch (t: Throwable) {
                     _state.value = _state.value.copy(error = t.message ?: "Inference error")
                 } finally {
                     if (!frame.bitmap.isRecycled) frame.bitmap.recycle()
+                }
+                val budget = (1000L / cfg.targetFps.coerceIn(15, 120))
+                val spent = SystemClock.elapsedRealtime() - started
+                if (spent < budget) {
+                    runCatching { Thread.sleep(budget - spent) }
                 }
             }
         }
@@ -390,6 +424,7 @@ class CompanionEngine(
 
         val stats = SceneAnalyzer.analyze(bitmap)
         val sceneMs = (SystemClock.elapsedRealtime() - started).toFloat()
+        val scene = SceneAnalyzer.classify(stats)
         val decided = SceneAnalyzer.decide(stats)
         if (decided != profileCandidate) {
             profileCandidate = decided
@@ -402,9 +437,6 @@ class CompanionEngine(
             }
         } else {
             profileHold = 0
-        }
-        if (activeProfile != _state.value.profile) {
-            _state.value = _state.value.copy(profile = activeProfile)
         }
 
         val inferStart = SystemClock.elapsedRealtime()
@@ -451,13 +483,13 @@ class CompanionEngine(
         val postMs = (elapsed - sceneMs - inferTotalMs).coerceAtLeast(0f)
         framesInWindow++
         val now = SystemClock.elapsedRealtime()
-        if (now - frameWindowStart >= 1000) {
-            val measured = framesInWindow * 1000f / (now - frameWindowStart)
+        val measured = if (now - frameWindowStart >= 1000) {
+            val value = framesInWindow * 1000f / (now - frameWindowStart)
             framesInWindow = 0
             frameWindowStart = now
-            _state.value = _state.value.copy(fps = measured, latencyMs = elapsed)
+            value
         } else {
-            _state.value = _state.value.copy(latencyMs = elapsed)
+            _state.value.fps
         }
 
         val dropped = queue.dropped
@@ -490,6 +522,10 @@ class CompanionEngine(
             stagePreMs = preMs,
             stageInferMs = inferMs,
             stagePostMs = postMs,
+            profile = activeProfile,
+            scene = scene,
+            fps = measured,
+            latencyMs = elapsed,
             status = if (running) "Scanning" else "Stopped"
         )
     }
@@ -498,9 +534,7 @@ class CompanionEngine(
         val all = (first + second).sortedByDescending { it.confidence }
         val kept = ArrayList<Detection>(all.size)
         for (det in all) {
-            val duplicate = kept.any { other ->
-                other.cls == det.cls && iou(other, det) > 0.5f
-            }
+            val duplicate = kept.any { other -> other.cls == det.cls && iou(other, det) > 0.5f }
             if (!duplicate) kept.add(det)
         }
         return kept
@@ -538,7 +572,10 @@ class CompanionEngine(
             }
         }
         val chosen = best ?: return null
-        return AimTarget(chosen.det.headX, chosen.det.headY, chosen.id)
+        val headX = if (config.aimMode == AimMode.HEADLOCK) chosen.det.headX else chosen.det.cx
+        val headY = if (config.aimMode == AimMode.HEADLOCK) chosen.det.headY
+        else chosen.det.top + chosen.det.height * 0.35f
+        return AimTarget(headX, headY, chosen.id)
     }
 
     private fun startAimLoop() {
@@ -583,11 +620,11 @@ class CompanionEngine(
                 }
                 val jitterX = if (config.jitterEnabled) Random.nextFloat() * 1.4f - 0.7f else 0f
                 val jitterY = if (config.jitterEnabled) Random.nextFloat() * 1.4f - 0.7f else 0f
-                service.dragBy(
-                    dx = (dx * gain).coerceIn(-90f, 90f) + jitterX,
-                    dy = (dy * gain).coerceIn(-90f, 90f) + jitterY,
-                    durationMs = AIM_TICK_MS + 6L
-                )
+                val outX = (dx * gain).coerceIn(-90f, 90f) + jitterX
+                val outY = (dy * gain).coerceIn(-90f, 90f) + jitterY
+                lastAimDragX = outX
+                lastAimDragY = outY
+                service.dragBy(dx = outX, dy = outY, durationMs = AIM_TICK_MS + 6L)
             }
         }
     }
@@ -605,8 +642,11 @@ class CompanionEngine(
                 if (profile.samples.isEmpty()) continue
                 sprayIndex = (sprayIndex + 1) % profile.samples.size
                 val sample = profile.samples[sprayIndex]
-                val pull = (sample.dy * 0.35f * config.recoilSensitivity).coerceIn(0.5f, 26f)
+                val rescale = 0.9f + Random.nextFloat() * 0.2f
+                val pull = (sample.dy * 0.35f * config.recoilSensitivity * config.recoilPull * rescale)
+                    .coerceIn(0.5f, 26f)
                 val wobble = if (config.jitterEnabled) Random.nextFloat() * 1.2f - 0.6f else 0f
+                lastAimDragY = pull
                 service.dragBy(dx = wobble, dy = pull, durationMs = RECOIL_TICK_MS + 6L)
                 if (sprayIndex == profile.samples.size - 1) {
                     log.log(

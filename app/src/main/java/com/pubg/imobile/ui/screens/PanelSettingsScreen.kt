@@ -1,5 +1,6 @@
 package com.pubg.imobile.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,175 +8,137 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.pubg.imobile.CompanionApp
-import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.Panel
-import com.pubg.imobile.ui.components.ScreenScaffold
-import com.pubg.imobile.ui.components.SecondaryButton
-import com.pubg.imobile.ui.components.SectionTitle
-import com.pubg.imobile.ui.components.SliderRow
-import com.pubg.imobile.ui.components.ToggleRow
-import kotlinx.coroutines.launch
+import com.pubg.imobile.ui.components.Caption
+import com.pubg.imobile.ui.components.CompanionScreen
+import com.pubg.imobile.ui.components.PanelCard
+import com.pubg.imobile.ui.components.SliderSetting
+import com.pubg.imobile.ui.components.SwitchSetting
 
-private val PALETTE = listOf(
-    0xFF2BE38A.toInt(),
-    0xFF3DC8FF.toInt(),
-    0xFFFFC53D.toInt(),
-    0xFFFF5B5B.toInt(),
-    0xFFB04DFF.toInt(),
-    0xFFFFFFFF.toInt(),
-    0xFF00E5C0.toInt(),
-    0xFFFF8A3D.toInt()
-)
+private val SWATCHES = listOf(
+    0xFF2BE38A, 0xFFFFC53D, 0xFFFF5B5B, 0xFF3DC8FF,
+    0xFFB04DFF, 0xFFFFFFFF, 0xFF8DA0B3, 0xFF00E5C0
+).map { it.toInt() }
 
 @Composable
-fun PanelSettingsScreen(
-    settings: AppSettings,
-    viewModel: MainViewModel,
-    onBack: () -> Unit
-) {
-    val context = LocalContext.current
-    val container = remember { (context.applicationContext as CompanionApp).container }
-    val scope = rememberCoroutineScope()
+fun PanelSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val settings by viewModel.settings.collectAsState()
 
-    ScreenScaffold(
-        title = "Floating panel",
-        subtitle = "Needs the overlay permission — the app still runs without it",
-        onBack = onBack
-    ) {
-        Panel {
-            SectionTitle("Appearance", "Applies to the live panel immediately")
-            SliderRow(
-                label = "Transparency",
-                value = settings.overlayAlpha,
-                valueLabel = "${(settings.overlayAlpha * 100).toInt()}%",
-                range = 0.2f..1f,
-                steps = 0,
-                onChange = { value ->
-                    scope.launch { container.settings.update { it.copy(overlayAlpha = value) } }
-                }
-            )
-            SliderRow(
-                label = "Window size",
-                value = settings.overlayScale,
-                valueLabel = "${(settings.overlayScale * 100).toInt()}%",
-                range = 0.6f..1.6f,
-                steps = 0,
-                onChange = { value ->
-                    scope.launch { container.settings.update { it.copy(overlayScale = value) } }
-                }
-            )
-            ToggleRow(
-                label = "Edge snap",
-                description = "After a drag the panel parks at the nearest side, clear of the play area",
-                checked = settings.edgeSnap,
-                onChange = { value ->
-                    scope.launch { container.settings.update { it.copy(edgeSnap = value) } }
-                }
-            )
-        }
+    CompanionScreen(title = "Floating panel", subtitle = "Everything about the on-screen sheet", onBack = onBack) {
 
-        Panel {
-            SectionTitle("Detection display")
-            ToggleRow(
-                label = "Show bots",
-                description = "Hidden instantly, no restart",
-                checked = settings.showBots,
-                onChange = { value ->
-                    scope.launch { container.settings.update { it.copy(showBots = value) } }
-                }
-            )
-            ToggleRow(
-                label = "Show only enemies",
-                description = "Drops bot and beast boxes",
-                checked = settings.onlyEnemies,
-                onChange = { value ->
-                    scope.launch { container.settings.update { it.copy(onlyEnemies = value) } }
-                }
-            )
-        }
-
-        Panel {
-            SectionTitle("Box colours", "Per class, including the self box which is never aimed at")
-            ColourRow("Player", settings.colorPlayer) { colour ->
-                scope.launch { container.settings.update { it.copy(colorPlayer = colour) } }
-            }
-            ColourRow("Bot", settings.colorBot) { colour ->
-                scope.launch { container.settings.update { it.copy(colorBot = colour) } }
-            }
-            ColourRow("Beast", settings.colorBeast) { colour ->
-                scope.launch { container.settings.update { it.copy(colorBeast = colour) } }
-            }
-            ColourRow("Self", settings.colorSelf) { colour ->
-                scope.launch { container.settings.update { it.copy(colorSelf = colour) } }
+        PanelCard(title = "Preview") {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(
+                        Color.Black.copy(alpha = settings.overlayAlpha.coerceIn(0.2f, 1f)),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .border(1.dp, Color(settings.colorPlayer), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "BGMI COMPANION",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(settings.colorPlayer)
+                )
             }
         }
 
-        Panel {
-            SectionTitle("Position")
-            Text(
-                "Stored position: ${settings.panelX} × ${settings.panelY}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            SecondaryButton(text = "Reset to a safe corner") {
-                scope.launch {
-                    container.settings.update { it.copy(panelX = 28, panelY = 240, panelCollapsed = false) }
-                }
-            }
-        }
-
-        Text(
-            "Without the overlay permission nothing is drawn on top of the game. Grant it on the Permissions screen.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
+        SliderSetting(
+            title = "Transparency",
+            value = settings.overlayAlpha,
+            range = 0.2f..1f,
+            readout = "${(settings.overlayAlpha * 100).toInt()}%",
+            onChange = { value -> viewModel.updateSettings { it.copy(overlayAlpha = value) } }
         )
+        SliderSetting(
+            title = "Window size",
+            value = settings.overlayScale,
+            range = 0.6f..1.8f,
+            readout = "%.2fx".format(settings.overlayScale),
+            onChange = { value -> viewModel.updateSettings { it.copy(overlayScale = value) } }
+        )
+
+        PanelCard(title = "Box colours") {
+            Caption("Player boxes")
+            SwatchRow(settings.colorPlayer) { colour -> viewModel.updateSettings { it.copy(colorPlayer = colour) } }
+            Caption("Bot boxes")
+            SwatchRow(settings.colorBot) { colour -> viewModel.updateSettings { it.copy(colorBot = colour) } }
+            Caption("Beast boxes")
+            SwatchRow(settings.colorBeast) { colour -> viewModel.updateSettings { it.copy(colorBeast = colour) } }
+            Caption("Your own box")
+            SwatchRow(settings.colorSelf) { colour -> viewModel.updateSettings { it.copy(colorSelf = colour) } }
+        }
+
+        PanelCard(title = "Which readouts show") {
+            SwitchSetting("Processed FPS", "Measured, never claimed", settings.showFps) { v -> viewModel.updateSettings { it.copy(showFps = v) } }
+            SwitchSetting("Visible players", "Live count", settings.showPlayers) { v -> viewModel.updateSettings { it.copy(showPlayers = v) } }
+            SwitchSetting("Confidence", "Best confidence this frame", settings.showConfidence) { v -> viewModel.updateSettings { it.copy(showConfidence = v) } }
+            SwitchSetting("Latency", "Per-frame processing time", settings.showLatency) { v -> viewModel.updateSettings { it.copy(showLatency = v) } }
+            SwitchSetting("Capture state", "On or off", settings.showCapture) { v -> viewModel.updateSettings { it.copy(showCapture = v) } }
+            SwitchSetting("Battery", "Phone battery percent", settings.showBattery) { v -> viewModel.updateSettings { it.copy(showBattery = v) } }
+            SwitchSetting("Temperature", "Thermal status", settings.showThermal) { v -> viewModel.updateSettings { it.copy(showThermal = v) } }
+            SwitchSetting("Vision profile", "Which normalisation is active", settings.showProfile) { v -> viewModel.updateSettings { it.copy(showProfile = v) } }
+            SwitchSetting("Enemy HP", "Shield / health split", settings.showHealth) { v -> viewModel.updateSettings { it.copy(showHealth = v) } }
+        }
+
+        SwitchSetting(
+            title = "Edge snapping",
+            subtitle = "Panel jumps to the nearest side after a drag",
+            checked = settings.edgeSnap,
+            onChange = { v -> viewModel.updateSettings { it.copy(edgeSnap = v) } }
+        )
+        SwitchSetting(
+            title = "Show bots",
+            subtitle = "Bots are marked separately from players",
+            checked = settings.showBots,
+            onChange = { v -> viewModel.updateSettings { it.copy(showBots = v) } }
+        )
+        SwitchSetting(
+            title = "HUD guide",
+            subtitle = "Draw the masked HUD regions on the overlay",
+            checked = settings.showHudOverlay,
+            onChange = { v -> viewModel.updateSettings { it.copy(showHudOverlay = v) } }
+        )
+
+        PanelCard(title = "Position") {
+            Caption("Remembered position: x=${settings.panelX}, y=${settings.panelY}. It is restored after reopening.")
+            OutlinedButton(onClick = { viewModel.resetPanelPosition() }) { Text("Reset to the default corner") }
+        }
     }
 }
 
 @Composable
-private fun ColourRow(title: String, current: Int, onPick: (Int) -> Unit) {
-    Column(Modifier.padding(vertical = 2.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Row(
-            Modifier.padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PALETTE.forEach { colour ->
-                val selected = colour == current
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .background(Color(colour), RoundedCornerShape(8.dp))
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.outline,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable { onPick(colour) }
-                )
-            }
+private fun SwatchRow(selected: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SWATCHES.forEach { colour ->
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .background(Color(colour), RoundedCornerShape(8.dp))
+                    .border(
+                        BorderStroke(if (colour == selected) 2.dp else 1.dp, if (colour == selected) Color.White else Color.DarkGray),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .clickable { onPick(colour) }
+            )
         }
     }
 }

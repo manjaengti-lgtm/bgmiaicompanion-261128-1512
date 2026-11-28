@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -34,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * Draws the ESP sheet and the movable companion panel. The panel auto-collapses to a small tab
+ * Draws the ESP sheet and the movable companion panel. The panel auto-collapses to a small dot
  * when another app (the game) owns the screen, logs OVERLAY_OBSCURED once, and the service stays
  * alive so the ESP keeps drawing.
  */
@@ -61,9 +62,27 @@ class OverlayService : Service() {
     private var tvThermal: TextView? = null
     private var tvProfile: TextView? = null
     private var tvHealth: TextView? = null
+    private var tvScene: TextView? = null
     private var statsBlock: LinearLayout? = null
     private var controlsBlock: LinearLayout? = null
+
+    private var rowStatus: View? = null
+    private var rowFps: View? = null
+    private var rowPlayers: View? = null
+    private var rowConfidence: View? = null
+    private var rowLatency: View? = null
+    private var rowCapture: View? = null
+    private var rowBattery: View? = null
+    private var rowThermal: View? = null
+    private var rowProfile: View? = null
+    private var rowHealth: View? = null
+    private var rowScene: View? = null
+
+    private var titleView: TextView? = null
+    private var expandAppButton: TextView? = null
     private var collapseButton: TextView? = null
+    private var closeButton: TextView? = null
+    private var dotButton: TextView? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastUserExpand = 0L
@@ -91,6 +110,7 @@ class OverlayService : Service() {
             container.settings.settings.collect { value ->
                 currentSettings = value
                 applyAppearance()
+                renderReadoutVisibility()
             }
         }
         stateJob = scope.launch {
@@ -125,7 +145,7 @@ class OverlayService : Service() {
     }
 
     private fun addPanel() {
-        val view = buildPanel(currentSettings)
+        val view = buildPanel()
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -141,18 +161,29 @@ class OverlayService : Service() {
         runCatching { windowManager.addView(view, params) }
         panelView = view
         panelParams = params
-        attachDrag(view, params)
+        attachGestures(view, params)
         applyAppearance()
+        renderReadoutVisibility()
         renderPanel()
     }
 
-    private fun attachDrag(view: View, params: WindowManager.LayoutParams) {
+    private fun attachGestures(view: View, params: WindowManager.LayoutParams) {
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var dragging = false
+
+        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                val next = (currentSettings.overlayScale * detector.scaleFactor).coerceIn(0.6f, 1.8f)
+                scope.launch { container.settings.update { it.copy(overlayScale = next) } }
+                return true
+            }
+        })
+
         view.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -163,6 +194,7 @@ class OverlayService : Service() {
                     false
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (scaleDetector.isInProgress) return@setOnTouchListener true
                     val dx = (event.rawX - downX).toInt()
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > 12 || abs(dy) > 12) dragging = true
@@ -226,7 +258,7 @@ class OverlayService : Service() {
         text = "—"
     }
 
-    private fun buildPanel(settings: AppSettings): View {
+    private fun buildPanel(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -241,15 +273,23 @@ class OverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val title = TextView(this).apply {
+        dotButton = TextView(this).apply {
+            text = "◉"
+            setTextColor(Color.parseColor("#2BE38A"))
+            textSize = 17f
+            setPadding(dp(4), 0, dp(8), 0)
+            setOnClickListener { expandPanel() }
+        }
+        titleView = TextView(this).apply {
             text = "BGMI COMPANION"
             setTextColor(Color.parseColor("#2BE38A"))
             textSize = 10f
             typeface = android.graphics.Typeface.MONOSPACE
         }
-        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(dotButton)
+        header.addView(titleView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        val expandButton = TextView(this).apply {
+        expandAppButton = TextView(this).apply {
             text = "⤢"
             setTextColor(Color.parseColor("#3DC8FF"))
             textSize = 14f
@@ -257,20 +297,20 @@ class OverlayService : Service() {
             setOnClickListener { openApp() }
         }
         collapseButton = TextView(this).apply {
-            text = if (settings.panelCollapsed) "＋" else "–"
+            text = "–"
             setTextColor(Color.parseColor("#E8EDF2"))
             textSize = 15f
             setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener { toggleCollapsed(it) }
+            setOnClickListener { collapsePanel() }
         }
-        val closeButton = TextView(this).apply {
+        closeButton = TextView(this).apply {
             text = "✕"
             setTextColor(Color.parseColor("#FF5B5B"))
             textSize = 13f
             setPadding(dp(8), 0, 0, 0)
             setOnClickListener { close() }
         }
-        header.addView(expandButton)
+        header.addView(expandAppButton)
         header.addView(collapseButton)
         header.addView(closeButton)
         root.addView(header)
@@ -287,17 +327,19 @@ class OverlayService : Service() {
         tvBattery = valueText()
         tvThermal = valueText()
         tvProfile = valueText()
+        tvScene = valueText()
 
-        stats.addView(pair("AI", tvStatus!!))
-        stats.addView(pair("Processed FPS", tvFps!!))
-        stats.addView(pair("Visible players", tvPlayers!!))
-        stats.addView(pair("Confidence", tvConfidence!!))
-        stats.addView(pair("Latency", tvLatency!!))
-        stats.addView(pair("Capture", tvCapture!!))
-        stats.addView(pair("Enemy HP", tvHealth!!))
-        stats.addView(pair("Battery", tvBattery!!))
-        stats.addView(pair("Thermal", tvThermal!!))
-        stats.addView(pair("Vision profile", tvProfile!!))
+        rowStatus = pair("AI", tvStatus!!).also { stats.addView(it) }
+        rowFps = pair("Processed FPS", tvFps!!).also { stats.addView(it) }
+        rowPlayers = pair("Visible players", tvPlayers!!).also { stats.addView(it) }
+        rowConfidence = pair("Confidence", tvConfidence!!).also { stats.addView(it) }
+        rowLatency = pair("Latency", tvLatency!!).also { stats.addView(it) }
+        rowCapture = pair("Capture", tvCapture!!).also { stats.addView(it) }
+        rowHealth = pair("Enemy HP", tvHealth!!).also { stats.addView(it) }
+        rowBattery = pair("Battery", tvBattery!!).also { stats.addView(it) }
+        rowThermal = pair("Thermal", tvThermal!!).also { stats.addView(it) }
+        rowProfile = pair("Vision profile", tvProfile!!).also { stats.addView(it) }
+        rowScene = pair("Scene", tvScene!!).also { stats.addView(it) }
         root.addView(stats)
 
         val controls = LinearLayout(this).apply {
@@ -306,23 +348,19 @@ class OverlayService : Service() {
         }
         controlsBlock = controls
         controls.addView(
-            sliderRow("Opacity", settings.overlayAlpha) { progress ->
+            sliderRow("Opacity", currentSettings.overlayAlpha, isSize = false) { progress ->
                 val alpha = (progress / 100f).coerceIn(0.15f, 1f)
                 scope.launch { container.settings.update { it.copy(overlayAlpha = alpha) } }
             }
         )
         controls.addView(
-            sliderRow("Size", settings.overlayScale) { progress ->
-                val scale = (0.6f + progress / 100f * 0.9f).coerceIn(0.6f, 1.6f)
+            sliderRow("Size", currentSettings.overlayScale, isSize = true) { progress ->
+                val scale = (0.6f + progress / 100f * 1.2f).coerceIn(0.6f, 1.8f)
                 scope.launch { container.settings.update { it.copy(overlayScale = scale) } }
             }
         )
         root.addView(controls)
 
-        if (settings.panelCollapsed) {
-            stats.visibility = View.GONE
-            controls.visibility = View.GONE
-        }
         return root
     }
 
@@ -333,12 +371,12 @@ class OverlayService : Service() {
         return row
     }
 
-    private fun sliderRow(caption: String, value: Float, onChange: (Int) -> Unit): View {
+    private fun sliderRow(caption: String, value: Float, isSize: Boolean, onChange: (Int) -> Unit): View {
         val wrapper = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         wrapper.addView(label(caption))
         val bar = SeekBar(this).apply {
             max = 100
-            progress = if (caption == "Size") (((value - 0.6f) / 0.9f) * 100).toInt().coerceIn(0, 100)
+            progress = if (isSize) (((value - 0.6f) / 1.2f) * 100).toInt().coerceIn(0, 100)
             else (value * 100).toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -353,6 +391,28 @@ class OverlayService : Service() {
         return wrapper
     }
 
+    private fun renderReadoutVisibility() {
+        val cfg = currentSettings
+        rowFps?.visibility = if (cfg.showFps) View.VISIBLE else View.GONE
+        rowPlayers?.visibility = if (cfg.showPlayers) View.VISIBLE else View.GONE
+        rowConfidence?.visibility = if (cfg.showConfidence) View.VISIBLE else View.GONE
+        rowLatency?.visibility = if (cfg.showLatency) View.VISIBLE else View.GONE
+        rowCapture?.visibility = if (cfg.showCapture) View.VISIBLE else View.GONE
+        rowBattery?.visibility = if (cfg.showBattery) View.VISIBLE else View.GONE
+        rowThermal?.visibility = if (cfg.showThermal) View.VISIBLE else View.GONE
+        rowProfile?.visibility = if (cfg.showProfile) View.VISIBLE else View.GONE
+        rowHealth?.visibility = if (cfg.showHealth) View.VISIBLE else View.GONE
+        val collapsed = cfg.panelCollapsed
+        dotButton?.visibility = if (collapsed) View.VISIBLE else View.GONE
+        titleView?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        expandAppButton?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        collapseButton?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        closeButton?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        statsBlock?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        controlsBlock?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        rowScene?.visibility = if (collapsed) View.GONE else View.VISIBLE
+    }
+
     private fun renderPanel() {
         val state = currentState
         tvStatus?.text = if (state.running) "Running" else state.status
@@ -362,31 +422,33 @@ class OverlayService : Service() {
         tvConfidence?.text = "${(state.avgConfidence * 100).toInt()}%"
         tvLatency?.text = "%.1f ms".format(state.latencyMs)
         tvCapture?.text = if (state.captureActive) "Active" else "Off"
-        tvHealth?.text = state.health?.let { "${it.summary()} (${it.label})" } ?: "—"
+        tvHealth?.text = state.health?.takeIf { it.hasValue }?.let { "${it.summary()} (${it.label})" } ?: "—"
         tvBattery?.text = "${state.battery}%"
         tvThermal?.text = state.thermal
         tvThermal?.setTextColor(
             if (state.thermalSeverity >= 3) Color.parseColor("#FF5B5B") else Color.parseColor("#E8EDF2")
         )
         tvProfile?.text = SceneAnalyzer.label(state.profile)
+        tvScene?.text = SceneAnalyzer.sceneLabel(state.scene)
         espView?.submit(state, currentSettings)
     }
 
     private fun applyAppearance() {
         panelView?.alpha = currentSettings.overlayAlpha.coerceIn(0.2f, 1f)
-        panelView?.scaleX = currentSettings.overlayScale.coerceIn(0.6f, 1.6f)
-        panelView?.scaleY = currentSettings.overlayScale.coerceIn(0.6f, 1.6f)
+        panelView?.scaleX = currentSettings.overlayScale.coerceIn(0.6f, 1.8f)
+        panelView?.scaleY = currentSettings.overlayScale.coerceIn(0.6f, 1.8f)
         espView?.submit(currentState, currentSettings)
     }
 
-    private fun toggleCollapsed(view: View) {
-        val collapsed = !currentSettings.panelCollapsed
+    private fun collapsePanel() {
         lastUserExpand = SystemClock.elapsedRealtime()
-        statsBlock?.visibility = if (collapsed) View.GONE else View.VISIBLE
-        controlsBlock?.visibility = if (collapsed) View.GONE else View.VISIBLE
-        (view as TextView).text = if (collapsed) "＋" else "–"
-        scope.launch { container.settings.update { it.copy(panelCollapsed = collapsed) } }
-        if (!collapsed) obscuredLogged = false
+        scope.launch { container.settings.update { it.copy(panelCollapsed = true) } }
+    }
+
+    private fun expandPanel() {
+        lastUserExpand = SystemClock.elapsedRealtime()
+        obscuredLogged = false
+        scope.launch { container.settings.update { it.copy(panelCollapsed = false) } }
     }
 
     private fun openApp() {
@@ -414,9 +476,6 @@ class OverlayService : Service() {
         }
         val recentlyExpanded = SystemClock.elapsedRealtime() - lastUserExpand < 6000
         if (!currentSettings.panelCollapsed && !recentlyExpanded) {
-            statsBlock?.visibility = View.GONE
-            controlsBlock?.visibility = View.GONE
-            collapseButton?.text = "＋"
             scope.launch { container.settings.update { it.copy(panelCollapsed = true) } }
             if (!obscuredLogged) {
                 obscuredLogged = true

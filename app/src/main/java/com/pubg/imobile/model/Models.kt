@@ -8,7 +8,24 @@ enum class AimMode { OFF, ASSIST, HEADLOCK }
 
 enum class NormProfile { NEUTRAL, CONTRAST_STRETCH, EDGE_SILHOUETTE, DARK_ADAPTED }
 
+enum class SceneClass { LOBBY, PLANE, MATCH }
+
 enum class Backend { XNNPACK, NNAPI, CPU }
+
+/** How the runtime is chosen. AUTO tries the hardware path first and always falls back. */
+object Provider {
+    const val AUTO = "AUTO"
+    const val NNAPI = "NNAPI"
+    const val CPU = "CPU"
+
+    val ALL = listOf(AUTO, NNAPI, CPU)
+
+    fun label(value: String): String = when (value) {
+        NNAPI -> "NNAPI hardware (GPU/DSP via driver)"
+        CPU -> "CPU only (XNNPACK, always available)"
+        else -> "Auto — hardware first, CPU fallback"
+    }
+}
 
 enum class SecurityEventType {
     CAPTURE_STARTED,
@@ -125,9 +142,12 @@ data class AppSettings(
     val assistDelayMaxMs: Int = 110,
     val aimSensitivity: Float = 1.0f,
     val recoilSensitivity: Float = 1.0f,
+    val recoilPull: Float = 1.0f,
     val aimRadiusPx: Float = 340f,
     val crosshairX: Float = 0.5f,
     val crosshairY: Float = 0.5f,
+    val crosshairSize: Float = 1.0f,
+    val crosshairColor: Int = 0xFF2BE38A.toInt(),
     val showBots: Boolean = true,
     val onlyEnemies: Boolean = false,
     val targetFps: Int = 30,
@@ -137,19 +157,30 @@ data class AppSettings(
     val confSnow: Float = 0.50f,
     val nmsIou: Float = 0.45f,
     val upscalePass: Boolean = true,
+    val occlusionDim: Boolean = true,
     val healthEnabled: Boolean = true,
     val jitterEnabled: Boolean = true,
     val preferNnapi: Boolean = true,
+    val provider: String = Provider.AUTO,
     val overlayAlpha: Float = 0.90f,
     val overlayScale: Float = 1.0f,
     val edgeSnap: Boolean = true,
     val panelX: Int = 28,
     val panelY: Int = 240,
     val panelCollapsed: Boolean = false,
-    val colorPlayer: Int = -0x14D41C76,
-    val colorBot: Int = -0xFF3AC3,
-    val colorBeast: Int = -0x4FB20001,
-    val colorSelf: Int = -0x4DDC37C3,
+    val colorPlayer: Int = 0xFF2BE38A.toInt(),
+    val colorBot: Int = 0xFFFFC53D.toInt(),
+    val colorBeast: Int = 0xFFB04DFF.toInt(),
+    val colorSelf: Int = 0xFF3DC8FF.toInt(),
+    val showFps: Boolean = true,
+    val showPlayers: Boolean = true,
+    val showConfidence: Boolean = true,
+    val showLatency: Boolean = true,
+    val showCapture: Boolean = true,
+    val showBattery: Boolean = true,
+    val showThermal: Boolean = true,
+    val showProfile: Boolean = true,
+    val showHealth: Boolean = true,
     val activeModelId: String = "yolov8n",
     val batteryStopPercent: Int = 15,
     val thermalStepDown: Boolean = true,

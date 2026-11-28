@@ -3,6 +3,7 @@ package com.pubg.imobile.engine
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.pubg.imobile.model.NormProfile
+import com.pubg.imobile.model.SceneClass
 import kotlin.math.abs
 import kotlin.math.pow
 
@@ -73,6 +74,16 @@ object SceneAnalyzer {
     }
 
     /**
+     * Cheap three-way scene guess. Heuristic, never used by aim, only shown so the behaviour
+     * is observable in the panel and the dashboard.
+     */
+    fun classify(stats: SceneStats): SceneClass = when {
+        stats.lumaSpread < 0.075f && stats.meanLuma > 0.52f -> SceneClass.LOBBY
+        stats.lumaSpread < 0.10f && stats.meanLuma > 0.38f && stats.blownCoverage > 0.30f -> SceneClass.PLANE
+        else -> SceneClass.MATCH
+    }
+
+    /**
      * Applies the chosen profile to one normalised channel value.
      */
     fun apply(value: Float, profile: NormProfile): Float {
@@ -81,8 +92,7 @@ object SceneAnalyzer {
             NormProfile.CONTRAST_STRETCH -> ((value - 0.5f) * 1.60f) + 0.52f
             NormProfile.EDGE_SILHOUETTE -> {
                 val pushed = ((value - 0.5f) * 2.10f) + 0.45f
-                val gamma = if (pushed < 0.5f) pushed * 0.85f else pushed
-                gamma
+                if (pushed < 0.5f) pushed * 0.85f else pushed
             }
             NormProfile.DARK_ADAPTED -> {
                 val lifted = value.coerceIn(0f, 1f).pow(0.72f)
@@ -97,5 +107,11 @@ object SceneAnalyzer {
         NormProfile.CONTRAST_STRETCH -> "Blizzard stretch"
         NormProfile.EDGE_SILHOUETTE -> "Ice silhouette"
         NormProfile.DARK_ADAPTED -> "Midnight adapted"
+    }
+
+    fun sceneLabel(scene: SceneClass): String = when (scene) {
+        SceneClass.LOBBY -> "Lobby"
+        SceneClass.PLANE -> "Plane"
+        SceneClass.MATCH -> "Match"
     }
 }

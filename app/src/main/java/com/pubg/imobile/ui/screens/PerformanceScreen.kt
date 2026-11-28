@@ -1,93 +1,93 @@
 package com.pubg.imobile.ui.screens
 
-import android.view.WindowManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import com.pubg.imobile.model.AppSettings
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.pubg.imobile.model.Provider
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.LabeledSlider
-import com.pubg.imobile.ui.components.Note
-import com.pubg.imobile.ui.components.OptionChips
-import com.pubg.imobile.ui.components.ScreenScaffold
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.StatRow
-import com.pubg.imobile.ui.components.ToggleRow
+import com.pubg.imobile.ui.components.Caption
+import com.pubg.imobile.ui.components.CompanionScreen
+import com.pubg.imobile.ui.components.PanelCard
+import com.pubg.imobile.ui.components.SliderSetting
+import com.pubg.imobile.ui.components.StatTile
+import com.pubg.imobile.ui.components.SwitchSetting
 
 @Composable
-fun PerformanceScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () -> Unit) {
+fun PerformanceScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val settings by viewModel.settings.collectAsState()
     val state by viewModel.engine.collectAsState()
-    val context = LocalContext.current
-    val refreshRate: Float = remember(context) {
-        runCatching {
-            val manager = context.getSystemService(WindowManager::class.java)
-            manager?.defaultDisplay?.refreshRate ?: 0f
-        }.getOrDefault(0f)
-    }
+    val perf by viewModel.perf.collectAsState()
 
-    ScreenScaffold(
-        title = "Processing performance",
-        subtitle = "Display refresh stays separate from AI processing",
-        onBack = onBack
-    ) {
-        SectionCard("Processing target") {
-            val options = listOf("30", "60", "90", "120")
-            val selectedIndex = options.indexOf(settings.targetFps.toString()).coerceAtLeast(0)
-            OptionChips(options = options, selected = selectedIndex) { index ->
-                viewModel.setTargetFps(options[index].toInt())
+    CompanionScreen(title = "Performance", subtitle = "Display rate and AI rate are separate things", onBack = onBack) {
+        PanelCard(title = "Measured readout") {
+            Caption("Only values actually measured are shown. Nothing here is a promise.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Processed FPS", "%.1f".format(state.fps), Modifier.weight(1f))
+                StatTile("Latency", "%.1f ms".format(state.latencyMs), Modifier.weight(1f))
             }
-            Note("30 FPS is the default because it keeps the frame time high for accuracy. 120 is experimental.")
-        }
-
-        SectionCard("Measured right now") {
-            StatRow("Display refresh rate", if (refreshRate > 0f) "%.0f Hz".format(refreshRate) else "unknown")
-            StatRow("Processed AI FPS (measured)", "%.1f".format(state.fps))
-            StatRow("Inference latency (measured)", "%.1f ms".format(state.latencyMs))
-            StatRow("Dropped frames total", state.dropped.toString())
-            StatRow("Dropped in the last second", state.dropsPerSecond.toString())
-            StatRow("Queue", "bounded, drop-oldest")
-        }
-
-        SectionCard("Thermal guard") {
-            ToggleRow(
-                label = "Recommend stepping FPS down",
-                description = "Suggests a lower target once the device reports sustained throttling.",
-                checked = settings.thermalStepDown
-            ) { value -> viewModel.setThermalStepDown(value) }
-            val recommendation = viewModel.thermalRecommendation()
-            StatRow("Thermal status", state.thermal)
-            if (recommendation != null) {
-                Note("Recommendation: step down to $recommendation FPS.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Dropped/s", state.dropsPerSecond.toString(), Modifier.weight(1f))
+                StatTile("Battery", "${state.battery}%", Modifier.weight(1f))
             }
+            Caption("Thermal: ${state.thermal}")
+            Caption("Session samples held: ${perf.size}")
         }
 
-        SectionCard("Battery guard") {
-            LabeledSlider(
-                label = "Suggest stopping below",
-                value = settings.batteryStopPercent.toFloat(),
-                range = 5f..40f,
-                valueText = "${settings.batteryStopPercent}%"
-            ) { value -> viewModel.update { it.copy(batteryStopPercent = value.toInt()) } }
-            StatRow("Battery now", "${state.battery}%")
+        PanelCard(title = "Processing target") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(30, 60, 90, 120).forEach { rate ->
+                    FilterChip(
+                        selected = settings.targetFps == rate,
+                        onClick = { viewModel.updateSettings { it.copy(targetFps = rate) } },
+                        label = { Text("$rate") }
+                    )
+                }
+            }
+            Caption(
+                if (settings.targetFps == 120) "120 is experimental — expect heat and drops on long matches."
+                else "Default is 30 for maximum accuracy."
+            )
         }
 
-        SectionCard("Execution provider") {
-            ToggleRow(
-                label = "Prefer NNAPI / hardware",
-                description = "Off forces the CPU path. XNNPACK and CPU stay as the fallback chain.",
-                checked = settings.preferNnapi
-            ) { value -> viewModel.setPreferNnapi(value) }
-            StatRow("Backend in use", state.backend)
+        PanelCard(title = "Provider") {
+            Caption("Auto tries the hardware path (NNAPI) first and always falls back to CPU.")
+            Provider.ALL.forEach { option ->
+                FilterChip(
+                    selected = settings.provider == option,
+                    onClick = { viewModel.updateSettings { it.copy(provider = option) } },
+                    label = { Text(Provider.label(option), style = MaterialTheme.typography.bodyMedium) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Caption("Active backend: ${state.backend}")
         }
 
-        SectionCard("Humanisation") {
-            ToggleRow(
-                label = "Sub-pixel jitter",
-                description = "Varies gestures slightly per shot so drags are not mouse-linear.",
-                checked = settings.jitterEnabled
-            ) { value -> viewModel.setJitter(value) }
-        }
+        SwitchSetting(
+            title = "Thermal step-down",
+            subtitle = "Drops the target rate when the phone gets severe",
+            checked = settings.thermalStepDown,
+            onChange = { v -> viewModel.updateSettings { it.copy(thermalStepDown = v) } }
+        )
+        SwitchSetting(
+            title = "Natural aim jitter",
+            subtitle = "A fraction of a pixel of noise so motion is never perfectly robotic",
+            checked = settings.jitterEnabled,
+            onChange = { v -> viewModel.updateSettings { it.copy(jitterEnabled = v) } }
+        )
+        SliderSetting(
+            title = "Battery guard",
+            value = settings.batteryStopPercent.toFloat(),
+            range = 5f..40f,
+            readout = "warn under ${settings.batteryStopPercent}%",
+            onChange = { v -> viewModel.updateSettings { it.copy(batteryStopPercent = v.toInt()) } }
+        )
     }
 }

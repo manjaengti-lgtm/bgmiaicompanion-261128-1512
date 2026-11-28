@@ -34,6 +34,7 @@ class EspOverlayView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         color = Color.argb(90, 90, 200, 255)
     }
+    private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val dash = DashPathEffect(floatArrayOf(10f, 8f), 0f)
 
     fun submit(newState: EngineState, newSettings: AppSettings) {
@@ -60,6 +61,8 @@ class EspOverlayView(context: Context) : View(context) {
             }
         }
 
+        drawCrosshair(canvas, cfg)
+
         val captureW = st.captureW
         val captureH = st.captureH
         if (captureW <= 0 || captureH <= 0) return
@@ -71,6 +74,17 @@ class EspOverlayView(context: Context) : View(context) {
         }
     }
 
+    private fun drawCrosshair(canvas: Canvas, cfg: AppSettings) {
+        val x = cfg.crosshairX * width
+        val y = cfg.crosshairY * height
+        val arm = 10f * cfg.crosshairSize.coerceIn(0.5f, 3f)
+        crossPaint.color = cfg.crosshairColor
+        crossPaint.strokeWidth = 3f
+        canvas.drawCircle(x, y, arm * 1.6f, crossPaint)
+        canvas.drawLine(x - arm, y, x + arm, y, crossPaint)
+        canvas.drawLine(x, y - arm, x, y + arm, crossPaint)
+    }
+
     private fun drawTrack(canvas: Canvas, track: Track, sx: Float, sy: Float, st: EngineState) {
         val det = track.det
         val colour = when {
@@ -79,13 +93,13 @@ class EspOverlayView(context: Context) : View(context) {
             det.cls == DetClass.BEAST -> settings.colorBeast
             else -> settings.colorPlayer
         }
-        val dimmed = det.visibility < 0.5f && !track.isSelf
-        val alpha = if (dimmed) 110 else 235
+        val faint = settings.occlusionDim && det.visibility < 0.5f && !track.isSelf
+        val alpha = if (faint) 110 else 235
 
         boxPaint.color = colour
         boxPaint.alpha = alpha
         boxPaint.strokeWidth = if (track.isSelf) 4f else 5f
-        boxPaint.pathEffect = if (dimmed || track.isSelf) dash else null
+        boxPaint.pathEffect = if (faint || track.isSelf) dash else null
 
         val rect = RectF(det.left * sx, det.top * sy, det.right * sx, det.bottom * sy)
         canvas.drawRect(rect, boxPaint)
@@ -114,8 +128,9 @@ class EspOverlayView(context: Context) : View(context) {
 
         if (track.id == st.healthTrackId) {
             val reading = st.health
-            val value = if (reading == null) "—" else "${reading.summary()} (${reading.label})"
-            textPaint.color = if (reading != null && !reading.ambiguous) colour else Color.LTGRAY
+            val value = if (reading == null || !reading.hasValue) "—" else
+                "${reading.summary()} (${reading.label})"
+            textPaint.color = if (reading != null && reading.hasValue && !reading.ambiguous) colour else Color.LTGRAY
             textPaint.alpha = 220
             canvas.drawText("HP $value", rect.left, (rect.bottom + 26f).coerceAtMost(height - 6f), textPaint)
         }

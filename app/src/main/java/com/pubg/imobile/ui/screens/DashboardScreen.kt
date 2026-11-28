@@ -1,119 +1,90 @@
 package com.pubg.imobile.ui.screens
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.Note
-import com.pubg.imobile.ui.components.ScreenScaffold
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.StatRow
-import com.pubg.imobile.ui.theme.DangerRed
-import com.pubg.imobile.ui.theme.SkyBlue
-import com.pubg.imobile.ui.theme.WarnAmber
-import kotlin.math.max
+import com.pubg.imobile.ui.components.Caption
+import com.pubg.imobile.ui.components.CompanionScreen
+import com.pubg.imobile.ui.components.PanelCard
+import com.pubg.imobile.ui.components.StatTile
+import com.pubg.imobile.ui.components.SwitchSetting
 
 @Composable
-fun DashboardScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () -> Unit) {
-    val samples by viewModel.perf.collectAsState()
+fun DashboardScreen(
+    viewModel: MainViewModel,
+    onBack: () -> Unit,
+    onRequestCapture: () -> Unit,
+    onOpenOverlaySettings: () -> Unit
+) {
     val state by viewModel.engine.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val events by viewModel.events.collectAsState()
 
-    ScreenScaffold(
-        title = "Performance dashboard",
-        subtitle = "Only measured values — nothing nominal",
+    CompanionScreen(
+        title = "Dashboard",
+        subtitle = "Everything the engine is doing, right now",
         onBack = onBack
     ) {
-        SectionCard("Measured right now") {
-            StatRow("Processed FPS", "%.1f".format(state.fps))
-            StatRow("Target", "${settings.targetFps} FPS")
-            StatRow("Inference latency", "%.1f ms".format(state.latencyMs))
-            StatRow("Dropped frames", state.dropped.toString())
-            StatRow("Thermal", state.thermal, if (state.thermalSeverity >= 3) DangerRed else SkyBlue)
-            StatRow("Battery", "${state.battery}%")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = { viewModel.requestStart(onRequestCapture) },
+                enabled = !state.running,
+                modifier = Modifier.weight(1f).height(72.dp)
+            ) { Text("START AI", style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton(
+                onClick = { viewModel.stop() },
+                modifier = Modifier.weight(1f).height(72.dp)
+            ) { Text("STOP AI", style = MaterialTheme.typography.titleMedium) }
         }
 
-        SectionCard("Per-stage latency budget (measured)") {
-            StatRow("Scene analysis", "%.1f ms".format(state.stageSceneMs))
-            StatRow("Pre-process + letterbox", "%.1f ms".format(state.stagePreMs))
-            StatRow("Inference", "%.1f ms".format(state.stageInferMs))
-            StatRow("Post-process + track + draw data", "%.1f ms".format(state.stagePostMs))
-            Note("Budget guide at 30 FPS is 33 ms per frame in total.")
-        }
-
-        SectionCard("FPS history") {
-            if (samples.isEmpty()) {
-                Note("No samples yet — start the AI first.")
-            } else {
-                Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-                    val maxFps = max(settings.targetFps.toFloat(), samples.maxOf { it.fps }).coerceAtLeast(1f)
-                    val stepX = size.width / samples.size.coerceAtLeast(1)
-                    var previous = Offset(0f, size.height)
-                    samples.forEachIndexed { index, sample ->
-                        val y = size.height - (sample.fps / maxFps) * size.height
-                        val point = Offset(index * stepX, y)
-                        drawLine(SkyBlue, previous, point, strokeWidth = 3f)
-                        previous = point
-                    }
-                    val targetY = size.height - (settings.targetFps / maxFps) * size.height
-                    drawLine(WarnAmber, Offset(0f, targetY), Offset(size.width, targetY), strokeWidth = 2f)
-                }
+        PanelCard(title = "Live AI readout") {
+            Caption(state.status)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("FPS", "%.1f".format(state.fps), Modifier.weight(1f))
+                StatTile("Visible", state.playerCount.toString(), Modifier.weight(1f))
             }
-        }
-
-        SectionCard("Latency history") {
-            if (samples.isEmpty()) {
-                Note("No samples yet.")
-            } else {
-                Canvas(Modifier.fillMaxWidth().height(120.dp)) {
-                    val maxLatency = samples.maxOf { it.latency }.coerceAtLeast(1f)
-                    val stepX = size.width / samples.size.coerceAtLeast(1)
-                    var previous = Offset(0f, size.height)
-                    samples.forEachIndexed { index, sample ->
-                        val y = size.height - (sample.latency / maxLatency) * size.height
-                        val point = Offset(index * stepX, y)
-                        drawLine(WarnAmber, previous, point, strokeWidth = 3f)
-                        previous = point
-                    }
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Latency", "%.1f ms".format(state.latencyMs), Modifier.weight(1f))
+                StatTile("Best conf", "${(state.avgConfidence * 100).toInt()}%", Modifier.weight(1f))
             }
-        }
-
-        SectionCard("Thermal and battery over time") {
-            if (samples.isEmpty()) {
-                Note("No samples yet.")
-            } else {
-                Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-                    val stepX = size.width / samples.size.coerceAtLeast(1)
-                    var previousThermal = Offset(0f, size.height)
-                    var previousBattery = Offset(0f, size.height)
-                    samples.forEachIndexed { index, sample ->
-                        val thermalY = size.height - (sample.thermal / 6f).coerceIn(0f, 1f) * size.height
-                        val batteryY = size.height - (sample.battery / 100f).coerceIn(0f, 1f) * size.height
-                        val thermalPoint = Offset(index * stepX, thermalY)
-                        val batteryPoint = Offset(index * stepX, batteryY)
-                        drawLine(DangerRed, previousThermal, thermalPoint, strokeWidth = 3f)
-                        drawLine(SkyBlue, previousBattery, batteryPoint, strokeWidth = 3f)
-                        previousThermal = thermalPoint
-                        previousBattery = batteryPoint
-                    }
-                }
-                Note("Red is thermal severity 0–6, blue is battery percent.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Dropped/s", state.dropsPerSecond.toString(), Modifier.weight(1f))
+                StatTile("Capture", if (state.captureActive) "ON" else "OFF", Modifier.weight(1f))
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Battery", "${state.battery}%", Modifier.weight(1f))
+                StatTile("Thermal", state.thermal, Modifier.weight(1f))
+            }
+            Caption("Enemy HP: ${state.health?.takeIf { it.hasValue }?.let { "${it.summary()} (${it.label})" } ?: "—"}")
         }
 
-        val recommendation = viewModel.thermalRecommendation()
-        if (recommendation != null) {
-            SectionCard("Automatic recommendation") {
-                Note("Sustained throttle. Stepping down to $recommendation FPS is recommended.")
-                com.pubg.imobile.ui.components.GhostButton("Apply $recommendation FPS") {
-                    viewModel.setTargetFps(recommendation)
+        SwitchSetting(
+            title = "Floating window",
+            subtitle = "Separate toggle for the overlay panel and boxes.",
+            checked = settings.showHudOverlay,
+            onChange = { viewModel.toggleOverlay(onOpenOverlaySettings) }
+        )
+
+        PanelCard(title = "Recent events") {
+            if (events.isEmpty()) {
+                Caption("No events yet.")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    events.take(12).forEach { event ->
+                        Caption("${event.level} · ${event.type} · ${event.fields.entries.joinToString(" ") { "${it.key}=${it.value}" }}")
+                    }
                 }
             }
         }

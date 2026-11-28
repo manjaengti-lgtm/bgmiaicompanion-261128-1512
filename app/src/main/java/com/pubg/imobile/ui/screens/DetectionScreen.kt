@@ -1,91 +1,85 @@
 package com.pubg.imobile.ui.screens
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.pubg.imobile.model.AppSettings
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.LabeledSlider
-import com.pubg.imobile.ui.components.Note
-import com.pubg.imobile.ui.components.ScreenScaffold
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.ToggleRow
+import com.pubg.imobile.ui.components.Caption
+import com.pubg.imobile.ui.components.CompanionScreen
+import com.pubg.imobile.ui.components.PanelCard
+import com.pubg.imobile.ui.components.SliderSetting
+import com.pubg.imobile.ui.components.SwitchSetting
 
 @Composable
-fun DetectionScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () -> Unit) {
-    ScreenScaffold(
-        title = "Detection accuracy",
-        subtitle = "Every slider is stored and applied on the next frame",
-        onBack = onBack
-    ) {
-        SectionCard("Confidence per class") {
-            Note("The bot threshold ships higher than the player threshold.")
-            LabeledSlider(
-                label = "Player",
-                value = settings.confPlayer,
-                range = 0.10f..0.90f,
-                valueText = "%.2f".format(settings.confPlayer)
-            ) { value -> viewModel.update { it.copy(confPlayer = value) } }
-            LabeledSlider(
-                label = "Bot (higher than player)",
-                value = settings.confBot,
-                range = 0.10f..0.95f,
-                valueText = "%.2f".format(settings.confBot)
-            ) { value -> viewModel.update { it.copy(confBot = value) } }
-            LabeledSlider(
-                label = "Beast",
-                value = settings.confBeast,
-                range = 0.10f..0.95f,
-                valueText = "%.2f".format(settings.confBeast)
-            ) { value -> viewModel.update { it.copy(confBeast = value) } }
-            LabeledSlider(
-                label = "Snow particle",
-                value = settings.confSnow,
-                range = 0.10f..0.95f,
-                valueText = "%.2f".format(settings.confSnow)
-            ) { value -> viewModel.update { it.copy(confSnow = value) } }
+fun DetectionScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val settings by viewModel.settings.collectAsState()
+
+    CompanionScreen(title = "Detection", subtitle = "Confidence is set per class", onBack = onBack) {
+        PanelCard(title = "How it works") {
+            Caption("A lower value finds more targets but adds false boxes. Bots are kept stricter than players because the bot silhouette is much easier to confuse with scenery.")
         }
 
-        SectionCard("Duplicate suppression") {
-            LabeledSlider(
-                label = "NMS strength (lower = stricter)",
-                value = settings.nmsIou,
-                range = 0.20f..0.80f,
-                valueText = "%.2f".format(settings.nmsIou)
-            ) { value -> viewModel.update { it.copy(nmsIou = value) } }
-            Note("Overlaps across the standard and the upscaled pass are also merged at 0.50.")
-        }
+        SliderSetting(
+            title = "Player confidence",
+            value = settings.confPlayer,
+            range = 0.10f..0.90f,
+            readout = "${(settings.confPlayer * 100).toInt()}%",
+            onChange = { v -> viewModel.updateSettings { it.copy(confPlayer = v) } }
+        )
+        SliderSetting(
+            title = "Bot confidence (kept higher)",
+            value = settings.confBot,
+            range = 0.10f..0.95f,
+            readout = "${(settings.confBot * 100).toInt()}%",
+            onChange = { v -> viewModel.updateSettings { it.copy(confBot = v) } }
+        )
+        SliderSetting(
+            title = "Beast confidence",
+            value = settings.confBeast,
+            range = 0.10f..0.95f,
+            readout = "${(settings.confBeast * 100).toInt()}%",
+            onChange = { v -> viewModel.updateSettings { it.copy(confBeast = v) } }
+        )
+        SliderSetting(
+            title = "Snow particle confidence",
+            value = settings.confSnow,
+            range = 0.10f..0.95f,
+            readout = "${(settings.confSnow * 100).toInt()}%",
+            onChange = { v -> viewModel.updateSettings { it.copy(confSnow = v) } }
+        )
+        SliderSetting(
+            title = "Duplicate suppression (IoU)",
+            value = settings.nmsIou,
+            range = 0.20f..0.80f,
+            readout = "%.2f".format(settings.nmsIou),
+            onChange = { v -> viewModel.updateSettings { it.copy(nmsIou = v) } }
+        )
 
-        SectionCard("Small objects") {
-            ToggleRow(
-                label = "Upscaled central pass",
-                description = "Runs a second pass on the middle of the frame for far targets.",
-                checked = settings.upscalePass
-            ) { value -> viewModel.setUpscale(value) }
-        }
+        SwitchSetting(
+            title = "Small-target upscale pass",
+            subtitle = "A second pass on the centre of the frame finds far-away players",
+            checked = settings.upscalePass,
+            onChange = { v -> viewModel.updateSettings { it.copy(upscalePass = v) } }
+        )
+        SwitchSetting(
+            title = "Occlusion dimming",
+            subtitle = "Partly hidden and tiny targets are drawn faint instead of dropped",
+            checked = settings.occlusionDim,
+            onChange = { v -> viewModel.updateSettings { it.copy(occlusionDim = v) } }
+        )
+        SwitchSetting(
+            title = "Enemy health reading",
+            subtitle = "Reads the shield and health bar above the target",
+            checked = settings.healthEnabled,
+            onChange = { v -> viewModel.updateSettings { it.copy(healthEnabled = v) } }
+        )
 
-        SectionCard("Visibility") {
-            ToggleRow(
-                label = "Show bots",
-                description = "On by default. Hides the bot class instantly.",
-                checked = settings.showBots
-            ) { value -> viewModel.setShowBots(value) }
-            ToggleRow(
-                label = "Show only enemies",
-                description = "Drops bots and beasts, keeps players.",
-                checked = settings.onlyEnemies
-            ) { value -> viewModel.setOnlyEnemies(value) }
-        }
-
-        SectionCard("Health and HUD") {
-            ToggleRow(
-                label = "Read enemy health bar",
-                checked = settings.healthEnabled
-            ) { value -> viewModel.setHealthEnabled(value) }
-            ToggleRow(
-                label = "Show HUD map on the overlay",
-                description = "Draws the excluded compass, minimap, kill feed and bar areas.",
-                checked = settings.showHudOverlay
-            ) { value -> viewModel.setShowHud(value) }
-            Note("Recalibrates automatically when the screen resolution changes.")
-        }
+        OutlinedButton(onClick = {
+            viewModel.updateSettings {
+                it.copy(confPlayer = 0.35f, confBot = 0.55f, confBeast = 0.45f, confSnow = 0.50f, nmsIou = 0.45f)
+            }
+        }) { Text("Restore defaults") }
     }
 }
