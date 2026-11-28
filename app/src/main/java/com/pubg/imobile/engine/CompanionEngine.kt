@@ -66,7 +66,11 @@ data class EngineState(
     val captureW: Int = 0,
     val captureH: Int = 0,
     val hudRegions: List<HudRegion> = emptyList(),
-    val dropsPerSecond: Int = 0
+    val dropsPerSecond: Int = 0,
+    val stageSceneMs: Float = 0f,
+    val stagePreMs: Float = 0f,
+    val stageInferMs: Float = 0f,
+    val stagePostMs: Float = 0f
 )
 
 sealed interface StartOutcome {
@@ -385,6 +389,7 @@ class CompanionEngine(
         val started = SystemClock.elapsedRealtime()
 
         val stats = SceneAnalyzer.analyze(bitmap)
+        val sceneMs = (SystemClock.elapsedRealtime() - started).toFloat()
         val decided = SceneAnalyzer.decide(stats)
         if (decided != profileCandidate) {
             profileCandidate = decided
@@ -402,6 +407,7 @@ class CompanionEngine(
             _state.value = _state.value.copy(profile = activeProfile)
         }
 
+        val inferStart = SystemClock.elapsedRealtime()
         val thresholds = floatArrayOf(config.confPlayer, config.confBot, config.confBeast, config.confSnow)
         val standard = detector.detect(bitmap, null, activeProfile, thresholds, config.nmsIou)
 
@@ -416,6 +422,9 @@ class CompanionEngine(
             val zoomed = detector.detect(bitmap, inset, activeProfile, thresholds, config.nmsIou, maxBoxes = 18)
             detections = mergeDetections(standard, zoomed)
         }
+        val inferTotalMs = (SystemClock.elapsedRealtime() - inferStart).toFloat()
+        val preMs = detector.lastPreMs
+        val inferMs = detector.lastInferMs
 
         val map = hudMap
         if (map != null && bitmap.width > 0 && bitmap.height > 0) {
@@ -439,6 +448,7 @@ class CompanionEngine(
         }
 
         val elapsed = (SystemClock.elapsedRealtime() - started).toFloat()
+        val postMs = (elapsed - sceneMs - inferTotalMs).coerceAtLeast(0f)
         framesInWindow++
         val now = SystemClock.elapsedRealtime()
         if (now - frameWindowStart >= 1000) {
@@ -476,6 +486,10 @@ class CompanionEngine(
             aimTarget = target,
             health = health,
             healthTrackId = healthId,
+            stageSceneMs = sceneMs,
+            stagePreMs = preMs,
+            stageInferMs = inferMs,
+            stagePostMs = postMs,
             status = if (running) "Scanning" else "Stopped"
         )
     }

@@ -1,16 +1,23 @@
 package com.pubg.imobile.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.ColourSwatch
 import com.pubg.imobile.ui.components.GhostButton
 import com.pubg.imobile.ui.components.LabeledSlider
 import com.pubg.imobile.ui.components.Note
@@ -94,4 +101,20 @@ private fun ColourRow(
             ColourSwatch(colour = colour, selected = colour == selected) { onPick(colour) }
         }
     }
+}
+
+@Composable
+private fun ColourSwatch(colour: Int, selected: Boolean, onPick: () -> Unit) {
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color(colour))
+            .border(
+                width = if (selected) 3.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                shape = CircleShape
+            )
+            .clickable { onPick() }
+    )
 }

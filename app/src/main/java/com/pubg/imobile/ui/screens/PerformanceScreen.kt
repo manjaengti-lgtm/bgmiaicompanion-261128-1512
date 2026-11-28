@@ -1,10 +1,11 @@
 package com.pubg.imobile.ui.screens
 
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import android.view.WindowManager
 import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.MainViewModel
 import com.pubg.imobile.ui.components.LabeledSlider
@@ -19,7 +20,7 @@ import com.pubg.imobile.ui.components.ToggleRow
 fun PerformanceScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () -> Unit) {
     val state by viewModel.engine.collectAsState()
     val context = LocalContext.current
-    val refreshRate = remember {
+    val refreshRate: Float = remember(context) {
         runCatching {
             val manager = context.getSystemService(WindowManager::class.java)
             manager?.defaultDisplay?.refreshRate ?: 0f

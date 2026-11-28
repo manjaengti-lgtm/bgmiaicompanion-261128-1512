@@ -35,7 +35,7 @@ fun DashboardScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () 
             StatRow("Target", "${settings.targetFps} FPS")
             StatRow("Inference latency", "%.1f ms".format(state.latencyMs))
             StatRow("Dropped frames", state.dropped.toString())
-            StatRow("Thermal", state.thermal, if (state.thermalSeverity >= 3) DangerRed else MaterialColor)
+            StatRow("Thermal", state.thermal, if (state.thermalSeverity >= 3) DangerRed else SkyBlue)
             StatRow("Battery", "${state.battery}%")
         }
 
@@ -119,5 +119,3 @@ fun DashboardScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () 
         }
     }
 }
-
-private val MaterialColor = androidx.compose.ui.graphics.Color.Unspecified

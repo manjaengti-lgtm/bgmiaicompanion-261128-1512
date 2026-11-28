@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.SystemClock
 import com.pubg.imobile.model.Backend
 import com.pubg.imobile.model.Detection
 import com.pubg.imobile.model.DetClass
@@ -31,6 +32,16 @@ class OnnxDetector {
     private var labelCount: Int = 80
 
     var backend: Backend = Backend.CPU
+        private set
+
+    /** Measured time of the letterbox + tensor fill of the last call, in milliseconds. */
+    @Volatile
+    var lastPreMs: Float = 0f
+        private set
+
+    /** Measured time of the raw session.run of the last call, in milliseconds. */
+    @Volatile
+    var lastInferMs: Float = 0f
         private set
 
     val isLoaded: Boolean get() = session != null
@@ -81,8 +92,12 @@ class OnnxDetector {
         nmsIou: Float,
         maxBoxes: Int = 30
     ): List<Detection> {
+        lastPreMs = 0f
+        lastInferMs = 0f
         val activeSession = session ?: return emptyList()
         val environment = env ?: return emptyList()
+
+        val preStart = SystemClock.elapsedRealtime()
 
         val srcRect = region ?: Rect(0, 0, source.width, source.height)
         if (srcRect.width() <= 1 || srcRect.height() <= 1) return emptyList()
@@ -123,11 +138,15 @@ class OnnxDetector {
         }
         buffer.rewind()
 
+        lastPreMs = (SystemClock.elapsedRealtime() - preStart).toFloat()
+
         val inputShape = longArrayOf(1, 3, size.toLong(), size.toLong())
         val raw = ArrayList<Detection>(48)
+        val inferStart = SystemClock.elapsedRealtime()
 
         OnnxTensor.createTensor(environment, buffer, inputShape).use { tensor ->
             activeSession.run(mapOf(inputName to tensor)).use { result ->
+                lastInferMs = (SystemClock.elapsedRealtime() - inferStart).toFloat()
                 val output = result.get(0) as? OnnxTensor ?: return emptyList()
                 val value = output.value
                 @Suppress("UNCHECKED_CAST")

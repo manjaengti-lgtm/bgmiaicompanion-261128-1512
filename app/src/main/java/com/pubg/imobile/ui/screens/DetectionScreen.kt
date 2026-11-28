@@ -16,7 +16,8 @@ fun DetectionScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () 
         subtitle = "Every slider is stored and applied on the next frame",
         onBack = onBack
     ) {
-        SectionCard("Confidence per class", "The bot threshold ships higher than the player threshold.") {
+        SectionCard("Confidence per class") {
+            Note("The bot threshold ships higher than the player threshold.")
             LabeledSlider(
                 label = "Player",
                 value = settings.confPlayer,
@@ -83,7 +84,7 @@ fun DetectionScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () 
                 label = "Show HUD map on the overlay",
                 description = "Draws the excluded compass, minimap, kill feed and bar areas.",
                 checked = settings.showHudOverlay
-            ) { value -> viewModel.setShowHud(value) }
+            ) { value -> viewModel.setHud(value) }
             Note("Recalibrates automatically when the screen resolution changes.")
         }
     }
