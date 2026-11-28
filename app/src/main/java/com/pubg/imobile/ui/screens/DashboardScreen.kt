@@ -39,12 +39,13 @@ fun DashboardScreen(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
-                onClick = { viewModel.requestStart(onRequestCapture) },
+                onClick = { onRequestCapture() },
                 enabled = !state.running,
                 modifier = Modifier.weight(1f).height(72.dp)
             ) { Text("START AI", style = MaterialTheme.typography.titleMedium) }
             OutlinedButton(
-                onClick = { viewModel.stop() },
+                onClick = { viewModel.stopCapture() },
+                enabled = state.running || state.captureActive,
                 modifier = Modifier.weight(1f).height(72.dp)
             ) { Text("STOP AI", style = MaterialTheme.typography.titleMedium) }
         }
