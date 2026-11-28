@@ -24,6 +24,12 @@ import java.nio.FloatBuffer
  */
 class OnnxDetector {
 
+    companion object {
+        /** COCO class index 0 is "person". Every other COCO class is scenery for our purpose. */
+        const val PERSON_CLASS_INDEX = 0
+    }
+
+
     private var env: OrtEnvironment? = null
     private var session: OrtSession? = null
     private var inputName: String = ""
@@ -171,6 +177,7 @@ class OnnxDetector {
                         }
                     }
                     if (bestClass < 0) continue
+                    if (bestClass != PERSON_CLASS_INDEX) continue
                     val finalScore = if (hasObjectness) bestScore * objectness else bestScore
                     val cls = classForIndex(bestClass)
                     val threshold = classThresholds.getOrElse(cls.ordinal) { 0.4f }
