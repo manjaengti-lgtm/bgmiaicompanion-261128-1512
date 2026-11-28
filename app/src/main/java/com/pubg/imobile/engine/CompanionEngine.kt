@@ -449,15 +449,16 @@ class CompanionEngine(
         val standard = detector.detect(bitmap, null, activeProfile, thresholds, config.nmsIou)
 
         var detections = standard
-        if (config.upscalePass) {
-            val inset = Rect(
-                (bitmap.width * 0.25f).toInt(),
-                (bitmap.height * 0.22f).toInt(),
-                (bitmap.width * 0.75f).toInt(),
-                (bitmap.height * 0.78f).toInt()
-            )
-            val zoomed = detector.detect(bitmap, inset, activeProfile, thresholds, config.nmsIou, maxBoxes = 18)
-            detections = mergeDetections(standard, zoomed)
+        if (config.upscalePass && config.tileColumns > 1) {
+            var merged = standard
+            for (tile in tileRegions(bitmap.width, bitmap.height, config.tileColumns)) {
+                if (tile.width() <= 8 || tile.height() <= 8) continue
+                val zoomed = detector.detect(
+                    bitmap, tile, activeProfile, thresholds, config.nmsIou, maxBoxes = 18
+                )
+                merged = mergeDetections(merged, zoomed)
+            }
+            detections = merged
         }
         val inferTotalMs = (SystemClock.elapsedRealtime() - inferStart).toFloat()
         val preMs = detector.lastPreMs
@@ -533,6 +534,28 @@ class CompanionEngine(
             latencyMs = elapsed,
             status = if (running) "Scanning" else "Stopped"
         )
+    }
+
+    /**
+     * Splits the frame into [columns] full-height bands, each with a small lateral overlap so a
+     * target straddling a seam is still complete in at least one tile.
+     *
+     * The whole screen is covered, not just the centre: at a 738 px wide screen a band is roughly
+     * a quarter of the display, so a distant figure arrives at the network several times larger
+     * than it would in a lone full-frame pass.
+     */
+    private fun tileRegions(width: Int, height: Int, columns: Int): List<Rect> {
+        val count = columns.coerceIn(2, 4)
+        val band = width / count
+        if (band < 16) return emptyList()
+        val overlap = (band * 0.12f).toInt()
+        val out = ArrayList<Rect>(count)
+        for (i in 0 until count) {
+            val left = (i * band - if (i == 0) 0 else overlap).coerceAtLeast(0)
+            val right = ((i + 1) * band + if (i == count - 1) 0 else overlap).coerceAtMost(width)
+            out.add(Rect(left, 0, right, height))
+        }
+        return out
     }
 
     private fun mergeDetections(first: List<Detection>, second: List<Detection>): List<Detection> {

@@ -27,6 +27,10 @@ class OnnxDetector {
     companion object {
         /** COCO class index 0 is "person". Every other COCO class is scenery for our purpose. */
         const val PERSON_CLASS_INDEX = 0
+        /** COCO indices that can still be a person on screen: person, bicycle, car, motorbike, bus, truck. */
+        val ACCEPTED_CLASSES = intArrayOf(0, 1, 2, 3, 5, 7)
+        /** Boxes shorter than this in source pixels are reported as bots, not players. */
+        const val BOT_MAX_HEIGHT_PX = 34f
     }
 
 
@@ -177,9 +181,14 @@ class OnnxDetector {
                         }
                     }
                     if (bestClass < 0) continue
-                    if (bestClass != PERSON_CLASS_INDEX) continue
+                    if (!ACCEPTED_CLASSES.contains(bestClass)) continue
                     val finalScore = if (hasObjectness) bestScore * objectness else bestScore
-                    val cls = classForIndex(bestClass)
+                    var cls = classForIndex(bestClass)
+                    val boxHModel = channels[3][i]
+                    val boxHpx = boxHModel / scale
+                    // Stock COCO cannot know BGMI's bot class, so a very small humanoid
+                    // box is reported as a BOT candidate instead of a PLAYER.
+                    if (cls == DetClass.PLAYER && boxHpx < BOT_MAX_HEIGHT_PX) cls = DetClass.BOT
                     val threshold = classThresholds.getOrElse(cls.ordinal) { 0.4f }
                     if (finalScore < threshold) continue
 

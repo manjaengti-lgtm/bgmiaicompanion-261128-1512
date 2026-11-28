@@ -89,14 +89,11 @@ object SceneAnalyzer {
     fun apply(value: Float, profile: NormProfile): Float {
         val out = when (profile) {
             NormProfile.NEUTRAL -> value
-            NormProfile.CONTRAST_STRETCH -> ((value - 0.5f) * 1.60f) + 0.52f
-            NormProfile.EDGE_SILHOUETTE -> {
-                val pushed = ((value - 0.5f) * 2.10f) + 0.45f
-                if (pushed < 0.5f) pushed * 0.85f else pushed
-            }
+            NormProfile.CONTRAST_STRETCH -> ((value - 0.5f) * 1.25f) + 0.52f
+            NormProfile.EDGE_SILHOUETTE -> ((value - 0.5f) * 1.45f) + 0.48f
             NormProfile.DARK_ADAPTED -> {
-                val lifted = value.coerceIn(0f, 1f).pow(0.72f)
-                ((lifted - 0.5f) * 1.20f) + 0.50f
+                val lifted = value.coerceIn(0f, 1f).pow(0.85f)
+                ((lifted - 0.5f) * 1.05f) + 0.50f
             }
         }
         return out.coerceIn(0f, 1f)
