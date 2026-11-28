@@ -9,11 +9,11 @@
             namespace = "com.pubg.imobile"
             compileSdk = 37
             defaultConfig {
-                applicationId = "com.pubg.imobile"
+                applicationId = "com.arin.bgmicompanion"
                 minSdk = 26
                 targetSdk = 37
-                versionCode = 1
-                versionName = "1.0"
+                versionCode = 2
+                versionName = "1.1"
             }
             signingConfigs {
                 // Created once by the workflow and kept in the repo, so every build installs over the last one.
