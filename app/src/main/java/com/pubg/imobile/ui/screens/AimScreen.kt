@@ -22,12 +22,28 @@ import com.pubg.imobile.ui.components.SwitchSetting
 fun AimScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsState()
 
-    CompanionScreen(title = "Aim and recoil", subtitle = "Head-lock by default, human delay on purpose", onBack = onBack) {
+    CompanionScreen(
+        title = "Aim and recoil",
+        subtitle = "Head-lock by default, human delay on purpose",
+        onBack = onBack
+    ) {
         PanelCard(title = "Mode") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                FilterChip(AimMode.OFF.let { settings.aimMode == it }, { viewModel.updateSettings { s -> s.copy(aimMode = AimMode.OFF) } }) { Text("Off") }
-                FilterChip(settings.aimMode == AimMode.ASSIST, { viewModel.updateSettings { s -> s.copy(aimMode = AimMode.ASSIST) } }) { Text("Assist") }
-                FilterChip(settings.aimMode == AimMode.HEADLOCK, { viewModel.updateSettings { s -> s.copy(aimMode = AimMode.HEADLOCK) } }) { Text("Head-lock") }
+                FilterChip(
+                    selected = settings.aimMode == AimMode.OFF,
+                    onClick = { viewModel.updateSettings { s -> s.copy(aimMode = AimMode.OFF) } },
+                    label = { Text("Off") }
+                )
+                FilterChip(
+                    selected = settings.aimMode == AimMode.ASSIST,
+                    onClick = { viewModel.updateSettings { s -> s.copy(aimMode = AimMode.ASSIST) } },
+                    label = { Text("Assist") }
+                )
+                FilterChip(
+                    selected = settings.aimMode == AimMode.HEADLOCK,
+                    onClick = { viewModel.updateSettings { s -> s.copy(aimMode = AimMode.HEADLOCK) } },
+                    label = { Text("Head-lock") }
+                )
             }
             Caption("Head-lock targets the head point. Assist targets centre mass. Every move waits 60–110 ms, eases across and slightly overshoots once.")
         }

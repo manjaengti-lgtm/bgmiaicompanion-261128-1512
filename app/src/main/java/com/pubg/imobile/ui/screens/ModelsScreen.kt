@@ -28,23 +28,27 @@ import com.pubg.imobile.ui.theme.DangerRed
 fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val downloads by viewModel.downloads.collectAsState()
     val settings by viewModel.settings.collectAsState()
-    val checksums = remember(downloads, settings.activeModelId) {
-        MODEL_CATALOG.associate { it.id to viewModel.checksumOf(it.id) }
+    val refresh = remember { mutableStateOf(0) }
+    val checksums = remember(downloads, settings.activeModelId, refresh.value) {
+        MODEL_CATALOG.associate { info -> info.id to viewModel.checksumOf(info.id) }
     }
-    val installed = remember(downloads, settings.activeModelId) {
-        MODEL_CATALOG.associate { it.id to viewModel.isModelInstalled(it.id) }
+    val installed = remember(downloads, settings.activeModelId, refresh.value) {
+        MODEL_CATALOG.associate { info -> info.id to (viewModel.isModelInstalled(info.id) == true) }
     }
     val anyInstalled = installed.values.any { it }
-    val refresh = remember { mutableStateOf(0) }
 
-    CompanionScreen(title = "Detection models", subtitle = "The AI brain files, downloaded once", onBack = onBack) {
+    CompanionScreen(
+        title = "Detection models",
+        subtitle = "The AI brain files, downloaded once",
+        onBack = onBack
+    ) {
         if (!anyInstalled) {
             PanelCard {
                 Text("No model installed", style = MaterialTheme.typography.titleMedium, color = DangerRed)
                 Caption("The AI cannot start until one detector is downloaded and verified.")
             }
         }
-        if (!installed[settings.activeModelId]) {
+        if (installed[settings.activeModelId] != true) {
             PanelCard {
                 Caption("The selected model is not on disk. Pick an installed one.", color = DangerRed)
             }
@@ -98,11 +102,19 @@ private fun ModelCard(
             else -> Unit
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = onDownload, modifier = Modifier.weight(1f)) { Text(if (installed) "Re-download" else "Download") }
-            OutlinedButton(onClick = onVerify, enabled = installed, modifier = Modifier.weight(1f)) { Text("Verify") }
+            Button(onClick = onDownload, modifier = Modifier.weight(1f)) {
+                Text(if (installed) "Re-download" else "Download")
+            }
+            OutlinedButton(onClick = onVerify, enabled = installed, modifier = Modifier.weight(1f)) {
+                Text("Verify")
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            FilterChip(selected = active, onClick = onSelect, label = { Text(if (active) "Active model" else "Use this") })
+            FilterChip(
+                selected = active,
+                onClick = onSelect,
+                label = { Text(if (active) "Active model" else "Use this") }
+            )
             OutlinedButton(onClick = onDelete, enabled = installed) { Text("Delete") }
         }
     }
