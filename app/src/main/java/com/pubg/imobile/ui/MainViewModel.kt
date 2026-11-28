@@ -185,11 +185,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openGame() {
         if (!BgmiLauncher.isInstalled(context)) {
-            _notice.value = BgmiLauncher.NOT_FOUND_MESSAGE
+            _notice.value = GAME_NOT_FOUND
             return
         }
-        if (!BgmiLauncher.open(context)) {
-            _notice.value = BgmiLauncher.NOT_FOUND_MESSAGE
+        val opened = BgmiLauncher.open(context)
+        if (opened.isFailure) {
+            _notice.value = GAME_NOT_FOUND
         }
     }
 
@@ -263,7 +264,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         recordAccum = 0f
         recordJob = viewModelScope.launch {
             while (isActive) {
-                recordAccum += container.engine.lastRecoilDragY
+                recordAccum += container.engine.lastAimDragY
                 val t = (SystemClock.elapsedRealtime() - recordStart) / 2000f
                 _recorder.value = _recorder.value.copy(
                     pending = _recorder.value.pending + SpraySample(t = t, dy = recordAccum)
@@ -309,5 +310,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun weapons(): List<String> {
         val extra = _recorder.value.weapon
         return (SprayProfileRepository.COMMON_WEAPONS + extra).distinct()
+    }
+
+    companion object {
+        /** Shown verbatim when the game cannot be resolved on this phone. */
+        const val GAME_NOT_FOUND = "BGMI not found on this phone"
     }
 }

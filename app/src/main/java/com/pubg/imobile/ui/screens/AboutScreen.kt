@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.ui.MainViewModel
@@ -16,6 +17,7 @@ import com.pubg.imobile.ui.theme.WarnAmber
 
 @Composable
 fun AboutScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
     CompanionScreen(title = "About", subtitle = "Straight answers", onBack = onBack) {
         PanelCard(title = "What this is") {
             Caption("An independent companion that runs beside BGMI. It never installs anything inside the game and never edits a game file.")
@@ -35,7 +37,7 @@ fun AboutScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             )
         }
         PanelCard(title = "Identity") {
-            Caption("Our own package: ${Build().ownPackage}")
+            Caption("Our own package: ${context.packageName}")
             Caption("The game's package: ${CompanionApp.BGMI_PACKAGE}")
             Caption("Namespace stays com.pubg.imobile; only the application id differs.")
         }
@@ -46,8 +48,4 @@ fun AboutScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
     }
-}
-
-private object Build {
-    val ownPackage: String = "com.arin.bgmicompanion"
 }
