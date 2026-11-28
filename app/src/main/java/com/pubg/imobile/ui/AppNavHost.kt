@@ -77,10 +77,15 @@ fun AppNavHost(
             )
         }
         composable(Routes.DASHBOARD) {
-            DashboardScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
+            DashboardScreen(
+                settings = settings,
+                viewModel = viewModel,
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.PERMISSIONS) {
             PermissionsScreen(
+                viewModel = viewModel,
                 onBack = { nav.popBackStack() },
                 onOpenOverlaySettings = onOpenOverlaySettings,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,

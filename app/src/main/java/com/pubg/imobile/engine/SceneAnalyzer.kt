@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.pubg.imobile.model.NormProfile
 import kotlin.math.abs
+import kotlin.math.pow
 
 data class SceneStats(
     val meanLuma: Float,
@@ -84,7 +85,7 @@ object SceneAnalyzer {
                 gamma
             }
             NormProfile.DARK_ADAPTED -> {
-                val lifted = kotlin.math.pow(value.coerceIn(0f, 1f), 0.72f)
+                val lifted = value.coerceIn(0f, 1f).pow(0.72f)
                 ((lifted - 0.5f) * 1.20f) + 0.50f
             }
         }

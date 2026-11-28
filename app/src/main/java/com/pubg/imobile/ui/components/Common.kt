@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -44,6 +46,7 @@ fun ScreenScaffold(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    scroll: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -85,10 +88,11 @@ fun ScreenScaffold(
             }
             actions()
         }
+        val scrollModifier = if (scroll) Modifier.verticalScrollIfNeeded() else Modifier
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScrollIfNeeded()
+                .then(scrollModifier)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -99,11 +103,10 @@ fun ScreenScaffold(
     }
 }
 
-/** Simple scroll wrapper kept separate so screens can opt out of scrolling when they hold a list. */
+/** Scroll wrapper as a modifier so it can be applied to any container, and screens can opt out. */
 @Composable
-fun ColumnScope.verticalScrollIfNeeded() {
-    androidx.compose.foundation.layout.Column(Modifier) { }
-}
+fun Modifier.verticalScrollIfNeeded(): Modifier =
+    this.verticalScroll(rememberScrollState())
 
 @Composable
 fun Panel(
@@ -244,25 +247,23 @@ fun SegmentedRow(
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
-            Box2(selected) { onSelect(index) }
-            Text(
-                text = "",
-                modifier = Modifier.size(0.dp)
-            )
+            OutlinedButton(
+                onClick = { onSelect(index) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun Box2(selected: Boolean, onSelect: () -> Unit) {
-    OutlinedButton(
-        onClick = onSelect,
-        shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-        )
-    ) { Text("") }
 }
 
 @Composable
