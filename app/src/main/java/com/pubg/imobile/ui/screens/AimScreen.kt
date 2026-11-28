@@ -25,7 +25,7 @@ fun AimScreen(
         subtitle = "Touch is sent through the accessibility service only",
         onBack = onBack
     ) {
-        SectionCard("Master") {
+        SectionCard(title = "Master") {
             ToggleRow(
                 label = "Touch layer enabled",
                 description = "Off means boxes only, no touches at all.",
@@ -33,7 +33,8 @@ fun AimScreen(
             ) { value -> viewModel.update { it.copy(masterEnabled = value) } }
         }
 
-        SectionCard("Aim mode", "Head-lock is the default.") {
+        SectionCard(title = "Aim mode") {
+            Note("Head-lock is the default.")
             val modes = listOf(AimMode.OFF, AimMode.ASSIST, AimMode.HEADLOCK)
             val labels = listOf("Off (view only)", "Assist", "Head-lock")
             OptionChips(
@@ -58,7 +59,8 @@ fun AimScreen(
             ) { value -> viewModel.setAimRadius(value) }
         }
 
-        SectionCard("Reaction delay", "Inside human reaction time, 60–110 ms.") {
+        SectionCard(title = "Reaction delay") {
+            Note("Inside human reaction time, 60–110 ms.")
             LabeledSlider(
                 label = "Minimum delay",
                 value = settings.assistDelayMinMs.toFloat(),
@@ -73,7 +75,8 @@ fun AimScreen(
             ) { value -> viewModel.update { it.copy(assistDelayMaxMs = value.toInt()) } }
         }
 
-        SectionCard("Crosshair position", "Fractions of the screen, used as the aim reference.") {
+        SectionCard(title = "Crosshair position") {
+            Note("Fractions of the screen, used as the aim reference.")
             LabeledSlider(
                 label = "Crosshair X",
                 value = settings.crosshairX,
@@ -88,7 +91,8 @@ fun AimScreen(
             ) { value -> viewModel.update { it.copy(crosshairY = value) } }
         }
 
-        SectionCard("Recoil", "On by default and independent of the aim mode.") {
+        SectionCard(title = "Recoil") {
+            Note("On by default and independent of the aim mode.")
             ToggleRow(
                 label = "Recoil control",
                 checked = settings.recoilEnabled
@@ -108,7 +112,7 @@ fun AimScreen(
             StatRow("Active weapon", settings.activeWeapon)
             StatRow("Curve", if (generic) "generic fallback" else "recorded")
             StatRow("Recordings stored", viewModel.recordingsFor(settings.activeWeapon).toString())
-            GhostButton("Record sprays for ${settings.activeWeapon}") { onOpenRecorder() }
+            GhostButton(text = "Record sprays for ${settings.activeWeapon}") { onOpenRecorder() }
             Note("Three recorded sprays per weapon are replayed as your own curve, rescaled slightly per shot.")
         }
     }
