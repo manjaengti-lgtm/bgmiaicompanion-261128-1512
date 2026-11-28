@@ -4,19 +4,21 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * The only place that touches the game. Every call resolves through AppPackages, never through
- * our own package name.
+ * Launches BGMI through its normal launcher intent. Nothing inside the game is touched.
  */
 object BgmiLauncher {
 
     fun isInstalled(context: Context): Boolean = runCatching {
+        @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(AppPackages.BGMI_PACKAGE, 0)
-    }.isSuccess
+        true
+    }.getOrDefault(false)
 
-    fun open(context: Context): Result<Unit> = runCatching {
-        val intent = context.packageManager.getLaunchIntentForPackage(AppPackages.BGMI_PACKAGE)
-            ?: error("BGMI not found on this phone")
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+    fun launch(context: Context): Boolean {
+        val intent = runCatching {
+            context.packageManager.getLaunchIntentForPackage(AppPackages.BGMI_PACKAGE)
+        }.getOrNull() ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 }

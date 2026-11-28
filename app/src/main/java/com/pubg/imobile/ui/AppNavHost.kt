@@ -17,18 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.pubg.imobile.ui.screens.AboutScreen
-import com.pubg.imobile.ui.screens.AimScreen
-import com.pubg.imobile.ui.screens.DashboardScreen
-import com.pubg.imobile.ui.screens.DetectionScreen
-import com.pubg.imobile.ui.screens.HomeScreen
-import com.pubg.imobile.ui.screens.LogScreen
-import com.pubg.imobile.ui.screens.ModelsScreen
-import com.pubg.imobile.ui.screens.OnboardingScreen
-import com.pubg.imobile.ui.screens.PanelSettingsScreen
-import com.pubg.imobile.ui.screens.PerformanceScreen
-import com.pubg.imobile.ui.screens.PermissionsScreen
-import com.pubg.imobile.ui.screens.RecorderScreen
 import kotlinx.coroutines.delay
 
 @Composable
@@ -40,85 +28,95 @@ fun AppNavHost(
     onOpenAccessibilitySettings: () -> Unit,
     onOpenBatterySettings: () -> Unit
 ) {
-    val nav = rememberNavController()
+    val navController = rememberNavController()
     val notice by viewModel.notice.collectAsState()
 
-    LaunchedEffect(notice) {
-        if (notice != null) {
-            delay(3800)
-            viewModel.dismissNotice()
-        }
-    }
-
     Box(Modifier.fillMaxSize()) {
-        NavHost(navController = nav, startDestination = startRoute) {
+        NavHost(navController = navController, startDestination = startRoute) {
+
             composable(Routes.ONBOARDING) {
-                OnboardingScreen(
-                    onAccept = {
-                        viewModel.markOnboardingDone()
-                        nav.navigate(Routes.PERMISSIONS) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+                OnboardingScreen(viewModel) {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.ONBOARDING) { inclusive = true }
                     }
-                )
+                }
             }
+
             composable(Routes.HOME) {
                 HomeScreen(
                     viewModel = viewModel,
                     onRequestCapture = onRequestCapture,
-                    onNavigate = { nav.navigate(it) }
+                    onNavigate = { route -> navController.navigate(route) }
                 )
             }
+
+            composable(Routes.MODELS) {
+                ModelsScreen(viewModel) { navController.popBackStack() }
+            }
+
+            composable(Routes.DETECTION) {
+                DetectionScreen(viewModel) { navController.popBackStack() }
+            }
+
+            composable(Routes.PERFORMANCE) {
+                PerformanceScreen(viewModel) { navController.popBackStack() }
+            }
+
+            composable(Routes.PANEL) {
+                PanelScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenOverlaySettings = onOpenOverlaySettings
+                )
+            }
+
+            composable(Routes.AIM) {
+                AimScreen(viewModel) { navController.popBackStack() }
+            }
+
+            composable(Routes.RECORDER) {
+                RecorderScreen(viewModel) { navController.popBackStack() }
+            }
+
+            composable(Routes.DASHBOARD) {
+                DashboardScreen(viewModel) { navController.popBackStack() }
+            }
+
             composable(Routes.PERMISSIONS) {
                 PermissionsScreen(
                     viewModel = viewModel,
-                    onBack = { nav.popBackStack() },
+                    onBack = { navController.popBackStack() },
                     onOpenOverlaySettings = onOpenOverlaySettings,
                     onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                     onOpenBatterySettings = onOpenBatterySettings,
                     onRequestCapture = onRequestCapture
                 )
             }
-            composable(Routes.DASHBOARD) {
-                DashboardScreen(
-                    viewModel = viewModel,
-                    onBack = { nav.popBackStack() },
-                    onRequestCapture = onRequestCapture,
-                    onOpenOverlaySettings = onOpenOverlaySettings
-                )
-            }
-            composable(Routes.PANEL) {
-                PanelSettingsScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.DETECTION) {
-                DetectionScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.PERFORMANCE) {
-                PerformanceScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.AIM) {
-                AimScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.RECORDER) {
-                RecorderScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.MODELS) {
-                ModelsScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
-            }
+
             composable(Routes.LOG) {
-                LogScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
+                LogScreen(viewModel) { navController.popBackStack() }
             }
+
             composable(Routes.ABOUT) {
-                AboutScreen(viewModel = viewModel, onBack = { nav.popBackStack() })
+                AboutScreen(viewModel) { navController.popBackStack() }
             }
         }
 
-        if (notice != null) {
+        val current = notice
+        if (current != null) {
+            LaunchedEffect(current) {
+                delay(2600)
+                viewModel.consumeNotice()
+            }
             Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(18.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+                color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Text(
-                    notice.orEmpty(),
+                    current,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)

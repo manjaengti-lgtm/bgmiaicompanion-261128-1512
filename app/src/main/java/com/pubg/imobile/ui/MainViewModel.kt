@@ -1,21 +1,19 @@
 package com.pubg.imobile.ui
 
-import android.Manifest
 import android.app.Application
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.Intent
+import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.capture.CaptureService
 import com.pubg.imobile.data.BgmiLauncher
 import com.pubg.imobile.data.DownloadState
-import com.pubg.imobile.data.SprayProfileRepository
 import com.pubg.imobile.input.CompanionAccessibilityService
+import com.pubg.imobile.model.AimMode
 import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.model.SecurityEvent
 import com.pubg.imobile.model.SecurityEventType
@@ -28,11 +26,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class PerfSample(
     val at: Long,
@@ -71,6 +67,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val sprays = container.sprays.profiles
     val downloads: StateFlow<Map<String, DownloadState>> = container.models.states
 
+    private val _installed = MutableStateFlow<List<String>>(emptyList())
+    val installed: StateFlow<List<String>> = _installed.asStateFlow()
+
     private val _accessibility = MutableStateFlow(false)
     val accessibility: StateFlow<Boolean> = _accessibility.asStateFlow()
 
@@ -79,9 +78,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _batteryExempt = MutableStateFlow(false)
     val batteryExempt: StateFlow<Boolean> = _batteryExempt.asStateFlow()
-
-    private val _notifications = MutableStateFlow(false)
-    val notifications: StateFlow<Boolean> = _notifications.asStateFlow()
 
     private val _gameInstalled = MutableStateFlow(false)
     val gameInstalled: StateFlow<Boolean> = _gameInstalled.asStateFlow()
@@ -93,227 +89,230 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val recorder: StateFlow<RecorderState> = _recorder.asStateFlow()
 
     private var recordJob: Job? = null
-    private var recordStart = 0L
-    private var recordAccum = 0f
-    private var lastPerfAt = 0L
 
     init {
         viewModelScope.launch {
-            container.settings.settings.first()
+            container.settings.current()
             _ready.value = true
         }
+        refresh()
         viewModelScope.launch {
             while (isActive) {
-                refreshLiveStatus()
-                delay(1500)
+                refresh()
+                delay(4000)
             }
         }
         viewModelScope.launch {
-            container.engine.state.collect { state ->
-                val now = SystemClock.elapsedRealtime()
-                if (state.running && state.captureActive && now - lastPerfAt > 900) {
-                    lastPerfAt = now
+            engine.collect { state ->
+                if (state.running) {
                     val sample = PerfSample(
-                        at = System.currentTimeMillis(),
+                        at = SystemClock.elapsedRealtime(),
                         fps = state.fps,
                         latency = state.latencyMs,
-                        dropped = state.dropsPerSecond,
+                        dropped = state.dropped,
                         battery = state.battery,
                         thermal = state.thermalSeverity
                     )
-                    _perf.value = (listOf(sample) + _perf.value).take(60)
+                    _perf.value = (_perf.value + sample).takeLast(120)
                 }
             }
         }
     }
 
-    private fun refreshLiveStatus() {
+    fun refresh() {
         _accessibility.value = CompanionAccessibilityService.isEnabled(context)
-        _overlay.value = runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
+        _overlay.value = Settings.canDrawOverlays(context)
         _batteryExempt.value = runCatching {
             powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
         }.getOrDefault(false)
-        _notifications.value = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
         _gameInstalled.value = BgmiLauncher.isInstalled(context)
+        _installed.value = container.models.installedIds()
     }
 
-    fun dismissNotice() {
+    fun note(text: String) {
+        _notice.value = text
+    }
+
+    fun consumeNotice() {
         _notice.value = null
     }
 
-    fun markOnboardingDone() {
-        viewModelScope.launch { container.settings.update { it.copy(onboardingDone = true) } }
-    }
-
-    fun updateSettings(block: (AppSettings) -> AppSettings) {
+    fun update(block: (AppSettings) -> AppSettings) {
         viewModelScope.launch { container.settings.update(block) }
     }
 
+    fun completeOnboarding() {
+        update { it.copy(onboardingDone = true) }
+    }
+
+    fun acknowledgeCompat() {
+        update { it.copy(compatAccepted = true) }
+    }
+
+    fun resetOnboarding() {
+        update { it.copy(onboardingDone = false) }
+    }
+
     fun noteCaptureDeclined() {
-        _notice.value = "Screen capture declined — the AI cannot see the game."
-        container.engine.noteStatus("Capture consent declined")
+        note("Screen capture was declined — the AI needs it to see the game")
+        container.securityLog.log(SecurityEventType.PERMISSION_REVOKED, "WARN", "permission" to "media projection declined")
     }
 
     fun noteCaptureUnavailable() {
-        _notice.value = "This phone did not offer a screen-capture prompt."
+        note("This Android build refused the capture prompt")
+        container.securityLog.log(SecurityEventType.COMPAT_BLOCKED, "ERROR", "reason" to "no capture intent")
     }
 
-    /** Safety gate: compatibility is checked before anything is started. */
-    fun requestStart(onNeedCapture: () -> Unit) {
-        val issues = container.engine.compatibilityIssues()
-        if (issues.isNotEmpty()) {
-            _notice.value = issues.first()
-            return
-        }
-        if (!_accessibility.value) {
-            _notice.value = "Aim assist needs the accessibility service — enable it in Permissions."
-        }
-        onNeedCapture()
-    }
-
-    fun stop() {
+    fun stopCapture() {
         CaptureService.stopContext(context)
-        OverlayService.stop(context)
-        container.engine.stop()
-        viewModelScope.launch { container.settings.update { it.copy(showHudOverlay = false) } }
     }
 
-    fun openGame() {
+    fun toggleOverlay() {
+        if (Settings.canDrawOverlays(context)) {
+            if (_overlay.value) {
+                OverlayService.stop(context)
+                note("Floating panel closed")
+            } else {
+                OverlayService.start(context)
+                note("Floating panel opened")
+            }
+        } else {
+            note("Grant 'draw over other apps' first")
+        }
+    }
+
+    fun startOverlay() {
+        if (Settings.canDrawOverlays(context)) OverlayService.start(context) else note("Grant 'draw over other apps' first")
+    }
+
+    fun launchBgmi() {
         if (!BgmiLauncher.isInstalled(context)) {
-            _notice.value = GAME_NOT_FOUND
+            note("BGMI not found on this phone")
             return
         }
-        val opened = BgmiLauncher.open(context)
-        if (opened.isFailure) {
-            _notice.value = GAME_NOT_FOUND
-        }
+        if (!BgmiLauncher.launch(context)) note("Could not open BGMI")
     }
-
-    fun toggleOverlay(onNeedPermission: () -> Unit) {
-        if (!Settings.canDrawOverlays(context)) {
-            onNeedPermission()
-            return
-        }
-        val next = !settings.value.showHudOverlay
-        viewModelScope.launch { container.settings.update { it.copy(showHudOverlay = next) } }
-        if (next) OverlayService.start(context) else OverlayService.stop(context)
-    }
-
-    fun resetPanelPosition() {
-        viewModelScope.launch { container.settings.update { it.copy(panelX = 28, panelY = 240, panelCollapsed = false) } }
-    }
-
-    // ------------------------------------------------------------- models
 
     fun downloadModel(id: String) = container.models.download(id)
 
     fun deleteModel(id: String) {
         container.models.delete(id)
-        if (settings.value.activeModelId == id) {
-            _notice.value = "Deleted the active model — pick another one."
-        }
+        refresh()
     }
 
-    fun selectModel(id: String) {
-        viewModelScope.launch { container.settings.update { it.copy(activeModelId = id) } }
-    }
+    fun clearLog() = container.securityLog.clear()
 
-    fun verifyModel(id: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = container.models.loadVerified(id)
-            val message = if (result.isSuccess) {
-                "Checksum verified for $id."
-            } else {
-                "Checksum check failed: ${result.exceptionOrNull()?.message}"
-            }
-            withContext(Dispatchers.Main) { _notice.value = message }
-        }
-    }
-
-    fun checksumOf(id: String): String? = container.models.recordedChecksum(id)
-
-    fun isModelInstalled(id: String): Boolean = container.models.isInstalled(id)
-
-    fun modelSize(id: String): Long = container.models.sizeOnDisk(id)
-
-    // ------------------------------------------------------------- recorder
-
-    fun setWeapon(weapon: String) {
-        _recorder.value = _recorder.value.copy(weapon = weapon, takes = 0, pending = emptyList(), message = null)
-        viewModelScope.launch { container.settings.update { it.copy(activeWeapon = weapon) } }
+    fun selectWeapon(weapon: String) {
+        _recorder.value = _recorder.value.copy(weapon = weapon, message = null)
+        update { it.copy(activeWeapon = weapon) }
     }
 
     fun startRecording() {
-        val current = _recorder.value
-        if (current.recording) return
-        if (current.takes >= 3) {
-            _recorder.value = current.copy(message = "Three takes already stored — clear the weapon to redo it.")
-            return
-        }
-        _recorder.value = current.copy(
+        if (_recorder.value.recording) return
+        val weapon = _recorder.value.weapon
+        _recorder.value = _recorder.value.copy(
             recording = true,
             pending = emptyList(),
-            message = "Hold fire without touching the screen."
+            message = "Recording $weapon — fire a full spray with the AI running"
         )
-        recordStart = SystemClock.elapsedRealtime()
-        recordAccum = 0f
-        recordJob = viewModelScope.launch {
-            while (isActive) {
-                recordAccum += container.engine.lastAimDragY
-                val t = (SystemClock.elapsedRealtime() - recordStart) / 2000f
-                _recorder.value = _recorder.value.copy(
-                    pending = _recorder.value.pending + SpraySample(t = t, dy = recordAccum)
-                )
+        recordJob?.cancel()
+        recordJob = viewModelScope.launch(Dispatchers.Default) {
+            val start = SystemClock.elapsedRealtime()
+            while (isActive && _recorder.value.recording) {
+                val t = ((SystemClock.elapsedRealtime() - start) / 1000f).coerceAtMost(4f)
+                val dy = container.engine.lastAimDragY
+                if (dy > 0.1f) {
+                    _recorder.value = _recorder.value.copy(
+                        pending = _recorder.value.pending + SpraySample(t = t, dy = dy)
+                    )
+                }
+                if (t >= 4f) break
                 delay(40)
             }
+            if (_recorder.value.recording) stopRecording()
         }
     }
 
     fun stopRecording() {
         recordJob?.cancel()
         recordJob = null
-        val current = _recorder.value
-        if (!current.recording) return
-        if (current.pending.size < 3) {
-            _recorder.value = current.copy(recording = false, pending = emptyList(), message = "Too short — hold a full spray.")
+        val state = _recorder.value
+        if (!state.recording && state.pending.isEmpty()) return
+        if (state.pending.size < 3) {
+            _recorder.value = state.copy(
+                recording = false,
+                pending = emptyList(),
+                message = "Too few live drags — keep the AI running while you fire"
+            )
             return
         }
-        val maxT = current.pending.maxOf { it.t }.coerceAtLeast(0.001f)
-        val normalised = current.pending.map { SpraySample(t = (it.t / maxT).coerceIn(0f, 1f), dy = it.dy) }
-        container.sprays.record(current.weapon, normalised)
-        _recorder.value = current.copy(
+        container.sprays.record(state.weapon, state.pending)
+        _recorder.value = state.copy(
             recording = false,
             pending = emptyList(),
-            takes = current.takes + 1,
-            message = "Take ${current.takes + 1} of 3 stored."
+            takes = state.takes + 1,
+            message = "Saved ${state.pending.size} live samples for ${state.weapon}"
         )
     }
 
-    fun clearWeapon(weapon: String) {
-        container.sprays.clearWeapon(weapon)
-        if (_recorder.value.weapon == weapon) {
-            _recorder.value = _recorder.value.copy(takes = 0, pending = emptyList(), message = "Cleared $weapon.")
+    fun clearWeapon(weapon: String) = container.sprays.clearWeapon(weapon)
+
+    fun curve(weapon: String): FloatArray = container.engine.previewSprayCurve(weapon)
+
+    fun recommendation(): String {
+        val state = engine.value
+        val cfg = settings.value
+        return when {
+            state.thermalSeverity >= 3 -> "Phone is hot — drop the AI to 30 FPS and lower confidence sliders."
+            state.dropped > 60 -> "Frames are being dropped — target 30 FPS or turn the upscale pass off."
+            state.latencyMs > (1000f / cfg.targetFps) * 1.6f -> "Inference is slower than the frame budget — lower the target FPS."
+            state.battery <= 20 -> "Battery low — 30 FPS keeps the phone alive longer."
+            else -> "Headroom looks fine. 30 FPS is the accuracy default; raise it only while cool."
         }
     }
 
-    fun clearLog() = container.securityLog.clear()
-
-    fun logCompatibilityBlocked(reason: String) {
-        container.securityLog.log(SecurityEventType.COMPAT_BLOCKED, "WARN", "reason" to reason)
+    fun openOverlayPermission() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
-    fun weapons(): List<String> {
-        val extra = _recorder.value.weapon
-        return (SprayProfileRepository.COMMON_WEAPONS + extra).distinct()
+    fun openAccessibilitySettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
-    companion object {
-        /** Shown verbatim when the game cannot be resolved on this phone. */
-        const val GAME_NOT_FOUND = "BGMI not found on this phone"
+    fun openBatterySettings() {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun openAppInfo() {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun panelLabel(): String = when (settings.value.aimMode) {
+        AimMode.OFF -> "Aim off · ESP only"
+        AimMode.ASSIST -> "Body assist"
+        AimMode.HEADLOCK -> "Head lock"
     }
 }
