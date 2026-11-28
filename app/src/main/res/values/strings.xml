@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BGMI AI Companion</string>
+    <string name="accessibility_label">BGMI Companion touch layer</string>
+    <string name="accessibility_description">Sends the aim and recoil drags through Android\'s own accessibility framework. Nothing is injected into the game.</string>
+    <string name="capture_channel_name">Companion capture</string>
+    <string name="capture_channel_desc">Keeps screen capture and inference alive while the game is in front.</string>
+    <string name="notif_title">Companion is watching the screen</string>
+    <string name="notif_text">Capture and inference running</string>
+    <string name="notif_action_stop">Stop</string>
+</resources>
