@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,15 @@ fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsState()
     val states by viewModel.downloads.collectAsState()
     val installed by viewModel.installed.collectAsState()
+
+    // A freshly installed model becomes the active one, so nobody can end up starting the AI
+    // against a model that is not on disk.
+    LaunchedEffect(installed) {
+        val ids = installed
+        if (ids.isNotEmpty() && settings.activeModelId !in ids) {
+            viewModel.update { it.copy(activeModelId = ids.first()) }
+        }
+    }
 
     ScreenFrame(
         title = "Models",
