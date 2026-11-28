@@ -84,7 +84,7 @@ fun DetectionScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () 
                 label = "Show HUD map on the overlay",
                 description = "Draws the excluded compass, minimap, kill feed and bar areas.",
                 checked = settings.showHudOverlay
-            ) { value -> viewModel.setHud(value) }
+            ) { value -> viewModel.setShowHud(value) }
             Note("Recalibrates automatically when the screen resolution changes.")
         }
     }
