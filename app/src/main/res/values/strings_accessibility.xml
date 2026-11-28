@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_description">Sends short synthetic drags to BGMI for head-lock aim and recoil control. Nothing inside the game is modified, no root and no memory access.</string>
+</resources>

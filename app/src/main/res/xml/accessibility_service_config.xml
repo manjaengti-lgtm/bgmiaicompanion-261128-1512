@@ -5,5 +5,7 @@
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_description"
     android:notificationTimeout="100"
-    android:description="@string/accessibility_description" />
+    android:packageNames="com.pubg.imobile"
+    android:settingsActivity="com.pubg.imobile.MainActivity" />

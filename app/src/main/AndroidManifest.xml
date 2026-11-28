@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Package visibility: the game is queried by its own package id, which is different
+         from our own applicationId (com.arin.bgmicompanion). -->
     <queries>
         <package android:name="com.pubg.imobile" />
     </queries>
@@ -48,8 +50,10 @@
 
         <service
             android:name=".input.CompanionAccessibilityService"
+            android:enabled="true"
             android:exported="true"
             android:label="@string/accessibility_label"
+            android:description="@string/accessibility_description"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

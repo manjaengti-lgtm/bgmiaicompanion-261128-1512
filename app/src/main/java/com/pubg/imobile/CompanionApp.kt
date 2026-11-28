@@ -3,6 +3,7 @@ package com.pubg.imobile
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.pubg.imobile.data.AppPackages
 
 class CompanionApp : Application() {
 
@@ -32,6 +33,8 @@ class CompanionApp : Application() {
     companion object {
         const val CHANNEL_ID = "companion_capture"
         const val NOTIFICATION_ID = 4101
-        const val BGMI_PACKAGE = "com.pubg.imobile"
+
+        /** The game's package, re-exported so older call sites keep working. */
+        const val BGMI_PACKAGE = AppPackages.BGMI_PACKAGE
     }
 }
