@@ -212,7 +212,12 @@ class CompanionEngine(
             _state.value = _state.value.copy(error = issues.first(), status = "Blocked")
             return StartOutcome.Blocked(issues)
         }
-        val modelId = config.activeModelId
+        // The active id can point at a model that is not on disk (fresh install, deleted file).
+        // Never fail on that: use any model that is actually installed.
+        val installedModels = models.installedIds()
+        val modelId = config.activeModelId.takeIf { installedModels.contains(it) }
+            ?: installedModels.firstOrNull()
+            ?: config.activeModelId
         val loaded = models.loadVerified(modelId)
         if (loaded.isFailure) {
             val message = loaded.exceptionOrNull()?.message ?: "Model could not be loaded"
