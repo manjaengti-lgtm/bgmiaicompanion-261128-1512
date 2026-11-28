@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -36,13 +39,9 @@ import com.pubg.imobile.data.SprayProfileRepository
 import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.model.SpraySample
 import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.DangerButton
 import com.pubg.imobile.ui.components.Panel
-import com.pubg.imobile.ui.components.PrimaryButton
 import com.pubg.imobile.ui.components.ScreenScaffold
 import com.pubg.imobile.ui.components.SectionTitle
-import com.pubg.imobile.ui.components.StatRow
-import com.pubg.imobile.ui.components.Tag
 import com.pubg.imobile.ui.theme.AccentGreen
 import kotlinx.coroutines.launch
 
@@ -105,7 +104,12 @@ fun SprayRecorderScreen(
         }
 
         Panel {
-            SectionTitle("Recording pad", "Hold Record, then drag on the pad the way you pull down")
+            SectionTitle("Recording pad")
+            Text(
+                "Hold Record, then drag on the pad the way you pull down",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -141,7 +145,7 @@ fun SprayRecorderScreen(
                     textAlign = TextAlign.Center
                 )
             }
-            PrimaryButton(
+            SprayPrimaryButton(
                 text = if (recording) "Stop recording" else "Record",
                 onClick = {
                     if (recording) {
@@ -153,7 +157,7 @@ fun SprayRecorderScreen(
                     }
                 }
             )
-            PrimaryButton(
+            SprayPrimaryButton(
                 text = "Save spray for $weapon",
                 enabled = samples.size >= 3 && weapon.isNotBlank() && !recording,
                 onClick = {
@@ -167,7 +171,7 @@ fun SprayRecorderScreen(
                 }
             )
             if (samples.isNotEmpty() && !recording) {
-                DangerButton(text = "Discard ${samples.size} samples") { samples = emptyList() }
+                SprayDangerButton(text = "Discard ${samples.size} samples") { samples = emptyList() }
             }
             savedMessage?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = AccentGreen)
@@ -196,7 +200,7 @@ fun SprayRecorderScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
-                        Tag("${profile.recordings}×", AccentGreen)
+                        SprayTag("${profile.recordings}×", AccentGreen)
                         Text(
                             "✕",
                             style = MaterialTheme.typography.bodyLarge,
@@ -208,8 +212,8 @@ fun SprayRecorderScreen(
                     }
                 }
             }
-            StatRow("Active weapon", settings.activeWeapon)
-            StatRow("Frames kept in memory", "memory only")
+            SprayStatRow("Active weapon", settings.activeWeapon)
+            SprayStatRow("Sample buffer", "${samples.size} of 120")
         }
 
         Text(
@@ -217,6 +221,74 @@ fun SprayRecorderScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp)
+        )
+    }
+}
+
+// ---------------------------------------------------------------- local widgets
+
+@Composable
+private fun SprayPrimaryButton(
+    text: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+    ) {
+        Text(text)
+    }
+}
+
+@Composable
+private fun SprayDangerButton(
+    text: String,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+    ) {
+        Text(text, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun SprayTag(text: String, colour: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = colour,
+        modifier = Modifier
+            .background(colour.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun SprayStatRow(label: String, value: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
