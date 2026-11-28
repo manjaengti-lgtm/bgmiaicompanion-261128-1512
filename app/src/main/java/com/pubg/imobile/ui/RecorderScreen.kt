@@ -1,15 +1,20 @@
 package com.pubg.imobile.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.data.SprayProfileRepository
@@ -19,7 +24,6 @@ import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.components.ValueRow
 import com.pubg.imobile.ui.theme.AccentGreen
 import com.pubg.imobile.ui.theme.DangerRed
-import androidx.compose.foundation.background
 
 @Composable
 fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
@@ -90,16 +94,16 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             ) {
                 curve.forEach { value ->
                     val fraction = (value / peak).coerceIn(0.05f, 1f)
-                    androidx.compose.foundation.layout.Column(
+                    Column(
                         Modifier.weight(1f),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Spacer(Modifier.weight(1f - fraction))
-                        androidx.compose.foundation.layout.Box(
+                        Box(
                             Modifier
                                 .fillMaxWidth()
                                 .height((62 * fraction).dp)
-                                .background2()
+                                .barColor()
                         )
                     }
                 }
@@ -134,10 +138,6 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     }
 }
 
-private fun androidx.compose.foundation.layout.Box.background2(): Modifier =
-    Modifier.then(
-        androidx.compose.foundation.background(
-            androidx.compose.material3.MaterialTheme.colorScheme.primary,
-            androidx.compose.foundation.shape.RoundedCornerShape(3.dp)
-        )
-    )
+@Composable
+private fun Modifier.barColor(): Modifier =
+    this.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))

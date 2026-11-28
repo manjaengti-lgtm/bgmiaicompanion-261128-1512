@@ -23,6 +23,8 @@ import com.pubg.imobile.ui.MainViewModel
 import com.pubg.imobile.ui.components.Caption
 import com.pubg.imobile.ui.components.CompanionScreen
 import com.pubg.imobile.ui.components.PanelCard
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 
 @Composable
 fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
