@@ -4,9 +4,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.model.SpraySample
@@ -68,7 +65,13 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             StatRow("Curve", if (viewModel.isGeneric(weapon)) "generic fallback" else "recorded")
         }
 
-        SectionCard("Record", "Three takes per weapon fill the profile.") {
+        SectionCard("Record", Modifier) {
+            Text(
+                "Three takes per weapon fill the profile.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -108,22 +111,16 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(
-                    text = "Save take (${samples.size})",
-                    onClick = {
-                        viewModel.recordSpray(weapon, samples.toList())
-                        samples.clear()
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = samples.size >= 3
-                )
-                GhostButton(
-                    text = "Clear",
-                    onClick = { samples.clear() },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            PrimaryButton(
+                text = "Save take (${samples.size})",
+                onClick = {
+                    viewModel.recordSpray(weapon, samples.toList())
+                    samples.clear()
+                },
+                enabled = samples.size >= 3
+            )
+            Spacer(Modifier.height(6.dp))
+            GhostButton("Clear") { samples.clear() }
         }
 
         SectionCard("Stored curve") {
@@ -145,7 +142,6 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 }
             }
             GhostButton("Delete recorded curve for $weapon") { viewModel.clearSpray(weapon) }
-            if (Color.Transparent != Color.Unspecified) Spacer(Modifier.height(2.dp))
             Note(
                 "The recorded samples replace the generic curve and are replayed with a small random " +
                     "rescale per shot, so no two drags are identical."
