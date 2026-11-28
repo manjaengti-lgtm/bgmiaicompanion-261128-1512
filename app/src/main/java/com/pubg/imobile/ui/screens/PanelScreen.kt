@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.ExperimentalStdlibApi::class)
+
 package com.pubg.imobile.ui.screens
 
 import androidx.compose.foundation.background
@@ -43,13 +45,13 @@ fun PanelScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () -> U
                 value = settings.overlayAlpha,
                 range = 0.2f..1f,
                 valueText = "${(settings.overlayAlpha * 100).toInt()}%"
-            ) { value -> viewModel.update { it.copy(overlayAlpha = value) } }
+            ) { value -> viewModel.updateSettings { it.copy(overlayAlpha = value) } }
             LabeledSlider(
                 label = "Window size",
                 value = settings.overlayScale,
                 range = 0.6f..1.6f,
                 valueText = "%.2f×".format(settings.overlayScale)
-            ) { value -> viewModel.update { it.copy(overlayScale = value) } }
+            ) { value -> viewModel.updateSettings { it.copy(overlayScale = value) } }
         }
 
         SectionCard("Behaviour") {
@@ -57,29 +59,30 @@ fun PanelScreen(viewModel: MainViewModel, settings: AppSettings, onBack: () -> U
                 label = "Edge snap",
                 description = "The panel slides to the nearest side and remembers the last safe spot.",
                 checked = settings.edgeSnap
-            ) { value -> viewModel.setEdgeSnap(value) }
+            ) { value -> viewModel.updateSettings { it.copy(edgeSnap = value) } }
             ToggleRow(
                 label = "Show bots",
                 description = "On by default.",
                 checked = settings.showBots
-            ) { value -> viewModel.setShowBots(value) }
+            ) { value -> viewModel.updateSettings { it.copy(showBots = value) } }
             GhostButton("Reset panel position") { viewModel.resetPanelPosition() }
             Note("The panel collapses to a dot by itself when the game covers it, and logs OVERLAY_OBSCURED.")
         }
 
         SectionCard("Box colours") {
             ColourRow("Player", PLAYER_PALETTE, settings.colorPlayer) { colour ->
-                viewModel.update { it.copy(colorPlayer = colour) }
+                viewModel.updateSettings { it.copy(colorPlayer = colour) }
             }
             ColourRow("Bot", BOT_PALETTE, settings.colorBot) { colour ->
-                viewModel.update { it.copy(colorBot = colour) }
+                viewModel.updateSettings { it.copy(colorBot = colour) }
             }
             ColourRow("Beast", BEAST_PALETTE, settings.colorBeast) { colour ->
-                viewModel.update { it.copy(colorBeast = colour) }
+                viewModel.updateSettings { it.copy(colorBeast = colour) }
             }
             ColourRow("Self (excluded from aim)", SELF_PALETTE, settings.colorSelf) { colour ->
-                viewModel.update { it.copy(colorSelf = colour) }
+                viewModel.updateSettings { it.copy(colorSelf = colour) }
             }
+            Note("Each swatch previews live on the overlay boxes as soon as you tap it.")
         }
     }
 }
