@@ -37,9 +37,8 @@ val MODEL_CATALOG: List<ModelInfo> = listOf(
         description = "Stock YOLOv8 nano, 640×640, ONNX. Reliable person class, small file, runs on CPU/NNAPI.",
         approxBytes = 12_200_000L,
         urls = listOf(
-            "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.onnx",
-            "https://github.com/ultralytics/assets/releases/download/v8.2.0/yolov8n.onnx",
-            "https://huggingface.co/SpotLab/yolov8n-onnx/resolve/main/yolov8n.onnx"
+            "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n.onnx",
+            "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.onnx"
         ),
         labels = COCO_LABELS,
         inputSize = 640,
@@ -51,8 +50,8 @@ val MODEL_CATALOG: List<ModelInfo> = listOf(
         description = "Newer YOLO11 nano, 640×640, ONNX. Same person class, tighter boxes on small targets.",
         approxBytes = 11_400_000L,
         urls = listOf(
-            "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.onnx",
-            "https://github.com/ultralytics/assets/releases/download/v8.2.0/yolo11n.onnx"
+            "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.onnx",
+            "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.onnx"
         ),
         labels = COCO_LABELS,
         inputSize = 640,
