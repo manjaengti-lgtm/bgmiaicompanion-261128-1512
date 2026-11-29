@@ -1,9 +1,11 @@
 package com.pubg.imobile.ui
 
 import android.app.Activity
+import android.content.Intent
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -12,19 +14,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.pubg.imobile.CompanionApp
-import com.pubg.imobile.model.AppSettings
+import com.pubg.imobile.capture.CaptureService
+import com.pubg.imobile.data.AppPackages
 import com.pubg.imobile.ui.hub.OnboardingScreen
 import com.pubg.imobile.ui.screens.AboutScreen
 import com.pubg.imobile.ui.screens.AimScreen
@@ -38,7 +48,6 @@ import com.pubg.imobile.ui.screens.PerformanceScreen
 import com.pubg.imobile.ui.screens.PermissionsScreen
 import com.pubg.imobile.ui.screens.SprayRecorderScreen
 import com.pubg.imobile.viewmodel.CompanionViewModel
-import com.pubg.imobile.viewmodel.MainViewModel
 
 @Composable
 fun AppRoot() {
@@ -53,15 +62,33 @@ fun AppRoot() {
         }
     )
 
+    // MainViewModel lives in this package and only needs the app container.
     val mainVm: MainViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                buildMainViewModel(app) as T
+                MainViewModel(app.container) as T
         }
     )
 
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val engineState by mainVm.engineState.collectAsStateWithLifecycle()
+    val gameInstalled by mainVm.bgmiInstalled.collectAsStateWithLifecycle()
+
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                overlayGranted = Settings.canDrawOverlays(context)
+                mainVm.refresh(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        mainVm.refresh(context)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val nav = rememberNavController()
 
     val captureLauncher = rememberLauncherForActivityResult(
@@ -86,6 +113,22 @@ fun AppRoot() {
                 manager.createScreenCaptureIntent()
             }
             captureLauncher.launch(intent)
+        }
+    }
+
+    val stopEverything: () -> Unit = {
+        CaptureService.stopContext(context)
+        mainVm.stopEngine()
+    }
+
+    val openGame: () -> Unit = {
+        val launch = context.packageManager.getLaunchIntentForPackage(AppPackages.BGMI_PACKAGE)
+        if (launch == null) {
+            vm.note("BGMI is not installed on this phone")
+        } else {
+            runCatching {
+                context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { vm.note("BGMI could not be opened") }
         }
     }
 
@@ -120,15 +163,20 @@ fun AppRoot() {
         }
         composable(Routes.HOME) {
             HomeScreen(
-                vm = vm,
                 settings = current,
-                onStartCapture = launchCapture,
+                state = engineState,
+                banner = engineState.error,
+                gameInstalled = gameInstalled,
+                overlayGranted = overlayGranted,
+                onStart = launchCapture,
+                onStop = stopEverything,
+                onOpenGame = openGame,
+                onToggleMaster = { enabled -> mainVm.setMaster(enabled) },
                 onNavigate = { route: String -> nav.navigate(route) }
             )
         }
         composable(Routes.DETECTION) {
             DetectionScreen(
-                viewModel = mainVm,
                 settings = current,
                 onUpdate = { change -> vm.update(change) },
                 onBack = { nav.popBackStack() }
@@ -186,48 +234,3 @@ fun AppRoot() {
         }
     }
 }
-
-/**
- * Builds the newer view model without hard-coding its constructor shape: the repositories,
- * the container, the application and the app scope are offered to every constructor it has,
- * and the first one that can be satisfied wins. This keeps the screen layer working even when
- * that class gains or reorders its dependencies.
- */
-private fun buildMainViewModel(app: CompanionApp): MainViewModel {
-    val container = app.container
-    val pool: List<Any> = listOf(
-        container,
-        app,
-        container.settings,
-        container.securityLog,
-        container.models,
-        container.sprays,
-        container.engine,
-        container.appScope
-    )
-    val constructors = MainViewModel::class.java.constructors
-        .sortedBy { it.parameterCount }
-    for (ctor in constructors) {
-        val types = ctor.parameterTypes
-        if (types.any { it.isPrimitive }) continue
-        val args = arrayOfNulls<Any>(types.size)
-        var satisfied = true
-        for (index in types.indices) {
-            val match = pool.firstOrNull { candidate ->
-                types[index].isAssignableFrom(candidate.javaClass)
-            }
-            if (match == null) {
-                satisfied = false
-                break
-            }
-            args[index] = match
-        }
-        if (!satisfied) continue
-        val built = runCatching { ctor.newInstance(*args) }.getOrNull()
-        if (built is MainViewModel) return built
-    }
-    throw IllegalStateException("MainViewModel could not be created from the app container")
-}
-
-@Suppress("unused")
-private fun settingsDefaults(): AppSettings = AppSettings()
