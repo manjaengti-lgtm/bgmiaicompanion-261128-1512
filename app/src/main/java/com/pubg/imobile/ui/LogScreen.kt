@@ -3,14 +3,16 @@ package com.pubg.imobile.ui
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.pubg.imobile.ui.components.ActionButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.ui.components.ScreenFrame
 import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.theme.DangerRed
@@ -19,9 +21,19 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Typed security log. Every entry carries a type and a level, so a revoked permission,
+ * a lost surface or a stalled decoder is never a silent mystery.
+ *
+ * The live list comes straight from the persisted security log repository, which exposes a
+ * typed StateFlow<List<SecurityEvent>>; that keeps the list, its size and the per-entry
+ * rendering fully typed inside the composable.
+ */
 @Composable
 fun LogScreen(viewModel: MainViewModel, onBack: () -> Unit) {
-    val events by viewModel.events.collectAsState()
+    val context = LocalContext.current
+    val container = (context.applicationContext as CompanionApp).container
+    val events by container.securityLog.events.collectAsStateWithLifecycle()
     val format = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
     ScreenFrame(
@@ -30,13 +42,12 @@ fun LogScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         onBack = onBack
     ) {
         SectionCard(title = "${events.size} events") {
-            ActionButton(
-                text = "Clear log",
+            Button(
                 onClick = { viewModel.clearLog() },
-                modifier = Modifier.fillMaxWidth(),
-                container = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Clear log")
+            }
             Spacer(Modifier.height(6.dp))
             if (events.isEmpty()) {
                 Text(
@@ -47,7 +58,7 @@ fun LogScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             } else {
                 events.take(60).forEach { event ->
                     Text(
-                        "${format.format(Date(event.timestamp))}  ${event.type}",
+                        "${format.format(Date(event.timestamp))}  ${event.type}  [${event.level}]",
                         style = MaterialTheme.typography.labelSmall,
                         color = when (event.level) {
                             "ERROR" -> DangerRed
