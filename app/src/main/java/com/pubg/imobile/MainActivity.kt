@@ -13,6 +13,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.pubg.imobile.capture.CaptureService
@@ -23,7 +25,6 @@ import com.pubg.imobile.ui.AppRoot
 import com.pubg.imobile.ui.CompanionViewModel
 import com.pubg.imobile.ui.theme.CompanionTheme
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
 
 class MainActivity : ComponentActivity() {
 
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CompanionTheme {
-                val settings by vm.settings.collectAsStateWithLifecycleSafe()
+                val settings by vm.settings.collectAsState()
                 AppRoot(
                     vm = vm,
                     actions = actions,
@@ -131,9 +132,6 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Could not open BGMI", Toast.LENGTH_SHORT).show()
         }
     }
-
-    /** Small helper so the composable can read the persisted settings once at start. */
-    private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateWithLifecycleSafe() = this
 
     override fun onResume() {
         super.onResume()

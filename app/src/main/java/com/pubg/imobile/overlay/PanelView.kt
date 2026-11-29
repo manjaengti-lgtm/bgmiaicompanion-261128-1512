@@ -142,7 +142,7 @@ class PanelView(context: Context) : LinearLayout(context) {
         controls.addView(SeekBar(context).apply {
             max = 100
             progress = 90
-            setOnSeekBarChangeListener(object : SimpleSeek {
+            setOnSeekBarChangeListener(object : SimpleSeek() {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) onOpacity?.invoke((progress / 100f).coerceIn(0.15f, 1f))
                 }
@@ -152,7 +152,7 @@ class PanelView(context: Context) : LinearLayout(context) {
         controls.addView(SeekBar(context).apply {
             max = 100
             progress = 33
-            setOnSeekBarChangeListener(object : SimpleSeek {
+            setOnSeekBarChangeListener(object : SimpleSeek() {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) onSize?.invoke((0.6f + progress / 100f * 1.2f).coerceIn(0.6f, 1.8f))
                 }
