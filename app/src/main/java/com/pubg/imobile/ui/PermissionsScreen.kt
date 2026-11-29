@@ -2,7 +2,9 @@ package com.pubg.imobile.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -75,7 +77,7 @@ fun PermissionsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         notifications = granted
-        viewModel.refresh()
+        viewModel.refresh(context)
     }
 
     Column(
@@ -122,7 +124,14 @@ fun PermissionsScreen(
                 "App info → ⋮ → Allow restricted settings once.",
             granted = accessibility,
             action = {
-                runCatching { viewModel.openAppInfo() }
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
                 onOpenAccessibilitySettings()
             }
         )
@@ -223,7 +232,7 @@ fun PermissionsScreen(
                         accessibility = CompanionAccessibilityService.isEnabled(context)
                         battery = isIgnoringBattery(context)
                         notifications = hasNotificationPermission(context)
-                        viewModel.refresh()
+                        viewModel.refresh(context)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
