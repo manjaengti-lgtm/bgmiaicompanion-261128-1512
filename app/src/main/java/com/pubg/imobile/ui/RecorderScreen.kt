@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.data.SprayProfileRepository
+import com.pubg.imobile.model.SecurityEventType
 import com.pubg.imobile.model.SprayProfile
 import com.pubg.imobile.ui.components.ScreenFrame
 import kotlinx.coroutines.flow.first
@@ -39,17 +40,24 @@ import kotlinx.coroutines.launch
 /**
  * Spray recorder. Three takes per weapon are measured from live frames, plotted, and stored.
  * A weapon with no stored takes falls back to the generic default curve.
+ *
+ * The saved curves are read straight from [SprayProfileRepository] so the map type is always
+ * `Map<String, SprayProfile>` and never depends on a view-model flow signature.
  */
 @Composable
 fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val engine = remember(context) {
-        (context.applicationContext as CompanionApp).container.engine
+    val container = remember(context) {
+        (context.applicationContext as CompanionApp).container
     }
+    val engine = remember(container) { container.engine }
+    val sprays = remember(container) { container.sprays }
+    val securityLog = remember(container) { container.securityLog }
+
     val record by engine.record.collectAsState()
-    val profilesFlow = remember(viewModel) { viewModel.sprayProfiles() }
-    val profiles by profilesFlow.collectAsState(initial = emptyMap<String, SprayProfile>())
-    val engineState by viewModel.engineState.collectAsState()
+    val profilesFlow = remember(sprays) { sprays.profiles }
+    val profiles by profilesFlow.collectAsState()
+    val engineState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
 
     var weapon by remember { mutableStateOf(SprayProfileRepository.COMMON_WEAPONS.first()) }
@@ -77,7 +85,14 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             engine.record.first { !it.active }
             val samples = engine.finishRecording()
             if (samples.size >= 3) {
-                viewModel.recordSpray(thisWeapon, samples)
+                sprays.record(thisWeapon, samples)
+                securityLog.log(
+                    SecurityEventType.SPRAY_RECORDED,
+                    "INFO",
+                    "weapon" to thisWeapon,
+                    "take" to thisTake.toString(),
+                    "samples" to samples.size.toString()
+                )
                 message = "Take $thisTake stored — ${samples.size} samples for $thisWeapon."
                 if (thisTake < 3) take = thisTake + 1
             } else {
@@ -147,7 +162,7 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 ) { Text(if (recording) "Stop take" else "Record take $take") }
                 OutlinedButton(
-                    onClick = { viewModel.clearSpray(weapon) },
+                    onClick = { sprays.clearWeapon(weapon) },
                     modifier = Modifier.weight(1f)
                 ) { Text("Clear weapon") }
             }
@@ -218,7 +233,7 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     Line(profile.weapon, "${profile.samples.size} samples · ${profile.recordings} takes")
                     Spacer(Modifier.height(6.dp))
                     OutlinedButton(
-                        onClick = { viewModel.clearSpray(profile.weapon) },
+                        onClick = { sprays.clearWeapon(profile.weapon) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Clear ${profile.weapon}") }
                     Spacer(Modifier.height(8.dp))
