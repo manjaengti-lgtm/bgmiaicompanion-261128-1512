@@ -10,8 +10,8 @@ import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.components.OptionChips
 import com.pubg.imobile.ui.components.ScreenShell
 import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.SliderRow
 import com.pubg.imobile.ui.components.ToggleRow
+import com.pubg.imobile.ui.components.ValueSliderRow
 
 @Composable
 fun AimScreen(
@@ -39,7 +39,7 @@ fun AimScreen(
         }
 
         SectionCard(title = "Reaction and reach") {
-            SliderRow(
+            ValueSliderRow(
                 label = "Fastest reaction",
                 value = settings.assistDelayMinMs.toFloat(),
                 range = 20f..110f,
@@ -47,7 +47,7 @@ fun AimScreen(
                 steps = 89,
                 onChange = { value -> onUpdate { it.copy(assistDelayMinMs = value.toInt()) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Slowest reaction",
                 value = settings.assistDelayMaxMs.toFloat(),
                 range = 60f..200f,
@@ -55,7 +55,7 @@ fun AimScreen(
                 steps = 139,
                 onChange = { value -> onUpdate { it.copy(assistDelayMaxMs = value.toInt()) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Lock radius",
                 value = settings.aimRadiusPx,
                 range = 80f..700f,
@@ -65,14 +65,14 @@ fun AimScreen(
         }
 
         SectionCard(title = "Feel") {
-            SliderRow(
+            ValueSliderRow(
                 label = "Sensitivity",
                 value = settings.aimSensitivity,
                 range = 0.25f..2.0f,
                 valueText = "%.2f".format(settings.aimSensitivity),
                 onChange = { value -> onUpdate { it.copy(aimSensitivity = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Smoothing (ease onto the head)",
                 value = settings.aimSmoothing,
                 range = 0.15f..1.0f,
@@ -93,28 +93,28 @@ fun AimScreen(
                 checked = settings.recoilEnabled,
                 onChange = { value -> onUpdate { it.copy(recoilEnabled = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Pull strength",
                 value = settings.recoilPull,
                 range = 0.2f..2.2f,
                 valueText = "%.2f".format(settings.recoilPull),
                 onChange = { value -> onUpdate { it.copy(recoilPull = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Recoil sensitivity",
                 value = settings.recoilSensitivity,
                 range = 0.3f..2.0f,
                 valueText = "%.2f".format(settings.recoilSensitivity),
                 onChange = { value -> onUpdate { it.copy(recoilSensitivity = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Crosshair height",
                 value = settings.crosshairY,
                 range = 0.3f..0.7f,
                 valueText = "%.2f".format(settings.crosshairY),
                 onChange = { value -> onUpdate { it.copy(crosshairY = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Crosshair width",
                 value = settings.crosshairX,
                 range = 0.3f..0.7f,

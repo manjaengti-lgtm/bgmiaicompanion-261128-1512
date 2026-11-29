@@ -19,6 +19,7 @@ import com.pubg.imobile.ui.components.ScreenShell
 import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.components.SliderRow
 import com.pubg.imobile.ui.components.ToggleRow
+import com.pubg.imobile.ui.components.ValueSliderRow
 
 /**
  * Aim and recoil settings. Every correction is a normal Android drag dispatched by the
@@ -74,7 +75,7 @@ fun AimScreen(
         }
 
         SectionCard(title = "Reaction and reach") {
-            SliderRow(
+            ValueSliderRow(
                 label = "Fastest reaction",
                 value = settings.assistDelayMinMs.toFloat(),
                 range = 20f..110f,
@@ -82,7 +83,7 @@ fun AimScreen(
                 steps = 89,
                 onChange = { value -> viewModel.update { it.copy(assistDelayMinMs = value.toInt()) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Slowest reaction",
                 value = settings.assistDelayMaxMs.toFloat(),
                 range = 60f..200f,
@@ -90,7 +91,7 @@ fun AimScreen(
                 steps = 139,
                 onChange = { value -> viewModel.update { it.copy(assistDelayMaxMs = value.toInt()) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Lock radius",
                 value = settings.aimRadiusPx,
                 range = 80f..700f,
@@ -100,14 +101,14 @@ fun AimScreen(
         }
 
         SectionCard(title = "Feel") {
-            SliderRow(
+            ValueSliderRow(
                 label = "Sensitivity",
                 value = settings.aimSensitivity,
                 range = 0.25f..2.0f,
                 valueText = "%.2f".format(settings.aimSensitivity),
                 onChange = { value -> viewModel.update { it.copy(aimSensitivity = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Smoothing (ease onto the head)",
                 value = settings.aimSmoothing,
                 range = 0.15f..1.0f,
@@ -117,14 +118,14 @@ fun AimScreen(
         }
 
         SectionCard(title = "Recoil strength") {
-            SliderRow(
+            ValueSliderRow(
                 label = "Pull strength",
                 value = settings.recoilPull,
                 range = 0.2f..2.2f,
                 valueText = "%.2f".format(settings.recoilPull),
                 onChange = { value -> viewModel.update { it.copy(recoilPull = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Recoil sensitivity",
                 value = settings.recoilSensitivity,
                 range = 0.3f..2.0f,
@@ -137,21 +138,21 @@ fun AimScreen(
         }
 
         SectionCard(title = "Crosshair") {
-            SliderRow(
+            ValueSliderRow(
                 label = "Horizontal",
                 value = settings.crosshairX,
                 range = 0.2f..0.8f,
                 valueText = "%.2f".format(settings.crosshairX),
                 onChange = { value -> viewModel.update { it.copy(crosshairX = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Vertical",
                 value = settings.crosshairY,
                 range = 0.2f..0.8f,
                 valueText = "%.2f".format(settings.crosshairY),
                 onChange = { value -> viewModel.update { it.copy(crosshairY = value) } }
             )
-            SliderRow(
+            ValueSliderRow(
                 label = "Size",
                 value = settings.crosshairSize,
                 range = 0.5f..3.0f,
@@ -190,3 +191,6 @@ fun AimScreen(
         }
     }
 }
+
+@Suppress("unused")
+private val keepLegacySliderImport = SliderRow::class
