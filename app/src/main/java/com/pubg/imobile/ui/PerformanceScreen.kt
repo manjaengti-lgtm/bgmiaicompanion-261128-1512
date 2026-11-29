@@ -4,14 +4,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,14 +34,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.model.Provider
-import com.pubg.imobile.ui.components.ActionButton
-import com.pubg.imobile.ui.components.ScreenFrame
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.ToggleRow
-import com.pubg.imobile.ui.components.ValueRow
 import com.pubg.imobile.ui.theme.AccentGreen
+import com.pubg.imobile.ui.theme.DangerRed
 import com.pubg.imobile.ui.theme.SkyBlue
 import kotlinx.coroutines.delay
 
@@ -50,107 +60,163 @@ fun PerformanceScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         }
     }
 
-    ScreenFrame(
-        title = "Performance",
-        subtitle = "Every rate below is measured, never assumed",
-        onBack = onBack
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        SectionCard(
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Performance",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Every rate below is measured, never assumed",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        CardBlock(
             title = "Target AI frames",
-            body = "Display refresh and AI rate are separate. 30 is the accuracy default."
+            subtitle = "Display refresh and AI rate are separate. 30 is the accuracy default."
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 listOf(30, 60, 90, 120).forEach { rate ->
                     val active = settings.targetFps == rate
-                    ActionButton(
-                        text = if (rate == 120) "120*" else rate.toString(),
+                    Button(
                         onClick = { viewModel.update { it.copy(targetFps = rate) } },
                         modifier = Modifier.weight(1f),
-                        container = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
-                    )
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Text(if (rate == 120) "120*" else rate.toString())
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "*120 is experimental — the budget is smaller than one inference on most scenes.",
+                text = "*120 is experimental — the budget is smaller than one inference on most scenes.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        SectionCard(title = "Runtime") {
+        CardBlock(title = "Runtime", subtitle = "Auto tries the hardware driver first and always falls back to CPU.") {
             Provider.ALL.forEach { value ->
                 val active = settings.provider == value
                 Row(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    ActionButton(
-                        text = Provider.label(value),
+                    Button(
                         onClick = {
                             viewModel.update { it.copy(provider = value, preferNnapi = value != Provider.CPU) }
                         },
                         modifier = Modifier.weight(1f),
-                        container = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
-                    )
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Text(Provider.label(value))
+                    }
                     Text(
-                        if (active) "in use" else "",
+                        text = if (active) "in use" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = AccentGreen
                     )
                 }
             }
-            ValueRow("Loaded backend", state.backend)
+            MetricRow("Loaded backend", state.backend)
         }
 
-        SectionCard(title = "Protection") {
-            ToggleRow(
-                label = "Thermal step-down",
-                description = "Drops the AI rate a notch when the phone runs hot",
-                checked = settings.thermalStepDown
-            ) { value -> viewModel.update { it.copy(thermalStepDown = value) } }
+        CardBlock(title = "Protection") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Thermal step-down",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Drops the AI rate a notch when the phone runs hot",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = settings.thermalStepDown,
+                    onCheckedChange = { value -> viewModel.update { it.copy(thermalStepDown = value) } }
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Row(
-                Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Low battery warning", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "${settings.batteryStopPercent}%",
+                    text = "${settings.batteryStopPercent}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = SkyBlue
                 )
             }
             Slider(
                 value = settings.batteryStopPercent.toFloat(),
-                onValueChange = { value -> viewModel.update { it.copy(batteryStopPercent = value.toInt()) } },
+                onValueChange = { value ->
+                    viewModel.update { it.copy(batteryStopPercent = value.toInt()) }
+                },
                 valueRange = 5f..40f
             )
         }
 
-        SectionCard(title = "Live measurements") {
-            ValueRow("Measured FPS", "%.1f".format(state.fps), SkyBlue)
-            ValueRow("Latency", "%.1f ms".format(state.latencyMs))
-            ValueRow("Dropped frames", state.dropped.toString())
-            ValueRow("Frames processed", state.framesProcessed.toString())
-            ValueRow("Battery", "${state.battery}%")
-            ValueRow("Thermal", state.thermal)
-            ValueRow(
-                "Stage: scene / pre / infer",
-                "%.1f / %.1f / %.1f ms".format(state.stageSceneMs, state.stagePreMs, state.stageInferMs)
+        CardBlock(title = "Live measurements") {
+            MetricRow("Measured FPS", "%.1f".format(state.fps), SkyBlue)
+            MetricRow("Latency", "%.1f ms".format(state.latencyMs))
+            MetricRow("Dropped frames", state.dropped.toString())
+            MetricRow("Frames processed", state.framesProcessed.toString())
+            MetricRow("Battery", "${state.battery}%")
+            MetricRow("Thermal", state.thermal)
+            MetricRow(
+                label = "Stage: scene / pre / infer",
+                value = "%.1f / %.1f / %.1f ms".format(state.stageSceneMs, state.stagePreMs, state.stageInferMs)
             )
             Spacer(Modifier.height(8.dp))
             if (history.isEmpty()) {
                 Text(
-                    "Start the AI to collect measurements.",
+                    text = "Start the AI to collect measurements.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -172,9 +238,8 @@ fun PerformanceScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .height((64 * fraction).dp)
                                     .background(
-                                        if (state.thermalSeverity >= 3) MaterialTheme.colorScheme.error
-                                        else AccentGreen,
-                                        RoundedCornerShape(3.dp)
+                                        color = if (state.thermalSeverity >= 3) DangerRed else AccentGreen,
+                                        shape = RoundedCornerShape(3.dp)
                                     )
                             )
                         }
@@ -182,16 +247,16 @@ fun PerformanceScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Peak in window: %.1f FPS · latest latency %.1f ms".format(peak, state.latencyMs),
+                    text = "Peak in window: %.1f FPS · latest latency %.1f ms".format(peak, state.latencyMs),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        SectionCard(
+        CardBlock(
             title = "Recommendation",
-            body = recommendationText(
+            subtitle = recommendationText(
                 thermalSeverity = state.thermalSeverity,
                 battery = state.battery,
                 targetFps = settings.targetFps
@@ -199,6 +264,61 @@ fun PerformanceScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(2.dp))
         }
+    }
+}
+
+@Composable
+private fun CardBlock(
+    title: String,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MetricRow(
+    label: String,
+    value: String,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = color)
     }
 }
 
