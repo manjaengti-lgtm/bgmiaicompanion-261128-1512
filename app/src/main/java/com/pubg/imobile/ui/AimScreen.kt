@@ -40,15 +40,14 @@ fun AimScreen(
         onBack = onBack
     ) {
         SectionCard(title = "Mode") {
-            OptionChips(
-                listOf(
-                    AimMode.OFF.name to "Off — boxes only, zero touch",
-                    AimMode.ASSIST.name to "Upper chest assist",
-                    AimMode.HEADLOCK.name to "Head lock — bullets to the head"
-                ),
-                settings.aimMode.name
-            ) { value ->
-                val mode = AimMode.entries.firstOrNull { it.name == value } ?: settings.aimMode
+            val modeLabels = listOf(
+                "Off — boxes only, zero touch",
+                "Upper chest assist",
+                "Head lock — bullets to the head"
+            )
+            val modeIndex = AimMode.entries.indexOf(settings.aimMode).coerceAtLeast(0)
+            OptionChips(modeLabels, modeIndex) { index ->
+                val mode = AimMode.entries.getOrElse(index) { AimMode.OFF }
                 viewModel.update { it.copy(aimMode = mode) }
             }
         }
@@ -56,19 +55,19 @@ fun AimScreen(
         SectionCard(title = "Switches") {
             ToggleRow(
                 label = "Master switch",
-                subtitle = "Arms or disarms aim and recoil in one tap",
+                description = "Arms or disarms aim and recoil in one tap",
                 checked = settings.masterEnabled,
                 onChange = { value -> viewModel.update { it.copy(masterEnabled = value) } }
             )
             ToggleRow(
                 label = "Recoil pull",
-                subtitle = "Pulls along the learned spray curve; a generic pull is used until a weapon is recorded",
+                description = "Pulls along the learned spray curve; a generic pull is used until a weapon is recorded",
                 checked = settings.recoilEnabled,
                 onChange = { value -> viewModel.update { it.copy(recoilEnabled = value) } }
             )
             ToggleRow(
                 label = "Human jitter and overshoot",
-                subtitle = "No two pulls are ever identical",
+                description = "No two pulls are ever identical",
                 checked = settings.jitterEnabled,
                 onChange = { value -> viewModel.update { it.copy(jitterEnabled = value) } }
             )
@@ -159,20 +158,18 @@ fun AimScreen(
                 valueText = "%.1f".format(settings.crosshairSize),
                 onChange = { value -> viewModel.update { it.copy(crosshairSize = value) } }
             )
-            val colourKey = when (settings.crosshairColor) {
-                0xFFFFC53D.toInt() -> "Amber"
-                0xFF3DC8FF.toInt() -> "Blue"
-                0xFFFFFFFF.toInt() -> "White"
-                else -> "Green"
+            val colourLabels = listOf("Green", "Amber", "Blue", "White")
+            val colourIndex = when (settings.crosshairColor) {
+                0xFFFFC53D.toInt() -> 1
+                0xFF3DC8FF.toInt() -> 2
+                0xFFFFFFFF.toInt() -> 3
+                else -> 0
             }
-            OptionChips(
-                listOf("Green" to "Green", "Amber" to "Amber", "Blue" to "Blue", "White" to "White"),
-                colourKey
-            ) { key ->
-                val colour = when (key) {
-                    "Amber" -> 0xFFFFC53D.toInt()
-                    "Blue" -> 0xFF3DC8FF.toInt()
-                    "White" -> 0xFFFFFFFF.toInt()
+            OptionChips(colourLabels, colourIndex) { index ->
+                val colour = when (index) {
+                    1 -> 0xFFFFC53D.toInt()
+                    2 -> 0xFF3DC8FF.toInt()
+                    3 -> 0xFFFFFFFF.toInt()
                     else -> 0xFF2BE38A.toInt()
                 }
                 viewModel.update { it.copy(crosshairColor = colour) }

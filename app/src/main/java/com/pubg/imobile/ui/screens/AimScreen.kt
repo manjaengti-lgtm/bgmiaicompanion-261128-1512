@@ -1,6 +1,10 @@
 package com.pubg.imobile.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.pubg.imobile.model.AimMode
 import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.components.OptionChips
@@ -8,7 +12,6 @@ import com.pubg.imobile.ui.components.ScreenShell
 import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.components.SliderRow
 import com.pubg.imobile.ui.components.ToggleRow
-import androidx.compose.foundation.layout.fillMaxWidth
 
 @Composable
 fun AimScreen(
@@ -23,14 +26,16 @@ fun AimScreen(
         onBack = onBack
     ) {
         SectionCard(title = "Mode") {
-            OptionChips(
-                listOf(
-                    AimMode.OFF.name to "Off — boxes only, zero touch",
-                    AimMode.ASSIST.name to "Upper chest assist",
-                    AimMode.HEADLOCK.name to "Head lock — bullets to the head"
-                ),
-                settings.aimMode.name
-            ) { value -> onUpdate { it.copy(aimMode = AimMode.valueOf(value)) } }
+            val modeLabels = listOf(
+                "Off — boxes only, zero touch",
+                "Upper chest assist",
+                "Head lock — bullets to the head"
+            )
+            val modeIndex = AimMode.entries.indexOf(settings.aimMode).coerceAtLeast(0)
+            OptionChips(modeLabels, modeIndex) { index ->
+                val mode = AimMode.entries.getOrElse(index) { AimMode.OFF }
+                onUpdate { it.copy(aimMode = mode) }
+            }
         }
 
         SectionCard(title = "Reaction and reach") {
@@ -76,7 +81,7 @@ fun AimScreen(
             )
             ToggleRow(
                 label = "Small jitter and overshoot",
-                subtitle = "No two pulls are ever identical",
+                description = "No two pulls are ever identical",
                 checked = settings.jitterEnabled,
                 onChange = { value -> onUpdate { it.copy(jitterEnabled = value) } }
             )
@@ -118,14 +123,13 @@ fun AimScreen(
             )
             ToggleRow(
                 label = "Recorded sprays",
-                subtitle = "A generic pull is used until a weapon is recorded",
+                description = "A generic pull is used until a weapon is recorded",
                 checked = settings.recoilEnabled,
                 onChange = { value -> onUpdate { it.copy(recoilEnabled = value) } }
             )
-            androidx.compose.material3.OutlinedButton(
-                onClick = onOpenRecorder,
-                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
-            ) { androidx.compose.material3.Text("Open spray recorder") }
+            OutlinedButton(onClick = onOpenRecorder, modifier = Modifier.fillMaxWidth()) {
+                Text("Open spray recorder")
+            }
         }
     }
 }
