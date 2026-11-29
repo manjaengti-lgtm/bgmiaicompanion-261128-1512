@@ -6,23 +6,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.pubg.imobile.overlay.OverlayService
 import com.pubg.imobile.ui.components.ActionButton
 import com.pubg.imobile.ui.components.ScreenFrame
 import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.SliderRow
 import com.pubg.imobile.ui.components.ToggleRow
 import com.pubg.imobile.ui.components.ValueRow
+import com.pubg.imobile.ui.theme.SkyBlue
 
 @Composable
 fun PanelScreen(
@@ -57,37 +62,71 @@ fun PanelScreen(
                 )
                 ActionButton(
                     text = "Show panel",
-                    onClick = { viewModel.startOverlay() },
-                    modifier = Modifier.weight(1f),
-                    enabled = overlay
+                    onClick = {
+                        if (Settings.canDrawOverlays(context)) {
+                            runCatching { OverlayService.start(context) }
+                        } else {
+                            onOpenOverlaySettings()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
             Spacer(Modifier.height(6.dp))
             ActionButton(
                 text = "Hide panel",
-                onClick = { viewModel.toggleOverlay() },
+                onClick = { runCatching { OverlayService.stop(context) } },
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
         SectionCard(title = "Look") {
-            SliderRow(
-                label = "Transparency",
-                valueText = "${(settings.overlayAlpha * 100).toInt()}%",
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Transparency", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "${(settings.overlayAlpha * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SkyBlue
+                )
+            }
+            Slider(
                 value = settings.overlayAlpha,
-                range = 0.2f..1f
-            ) { value -> viewModel.update { it.copy(overlayAlpha = value) } }
-            SliderRow(
-                label = "Size",
-                valueText = "%.2fx".format(settings.overlayScale),
+                onValueChange = { value -> viewModel.update { it.copy(overlayAlpha = value) } },
+                valueRange = 0.2f..1f
+            )
+
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Size", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "%.2fx".format(settings.overlayScale),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SkyBlue
+                )
+            }
+            Slider(
                 value = settings.overlayScale,
-                range = 0.6f..1.8f
-            ) { value -> viewModel.update { it.copy(overlayScale = value) } }
+                onValueChange = { value -> viewModel.update { it.copy(overlayScale = value) } },
+                valueRange = 0.6f..1.8f
+            )
+
             ToggleRow(
                 "Snap to screen edge",
                 "Keeps it out of the middle of the screen after a drag",
                 settings.edgeSnap
             ) { value -> viewModel.update { it.copy(edgeSnap = value) } }
+            ToggleRow(
+                "Start collapsed to a dot",
+                "Opens as a small dot you can tap instead of the full sheet",
+                settings.panelCollapsed
+            ) { value -> viewModel.update { it.copy(panelCollapsed = value) } }
             ValueRow("Remembered position", "${settings.panelX} · ${settings.panelY}")
         }
 
