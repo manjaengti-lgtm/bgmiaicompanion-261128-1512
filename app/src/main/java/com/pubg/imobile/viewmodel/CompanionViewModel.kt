@@ -48,9 +48,26 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         CaptureService.stopContext(context)
     }
 
-    fun bgmiInstalled(): Boolean = AppPackages.isInstalled(getApplication())
+    /** True when the game package (com.pubg.imobile) is installed on this phone. */
+    fun bgmiInstalled(): Boolean {
+        val context: Context = getApplication()
+        val packageManager = context.packageManager ?: return false
+        return runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(AppPackages.BGMI_PACKAGE, 0)
+            true
+        }.getOrDefault(false)
+    }
 
-    fun openBgmi(context: Context): Boolean = AppPackages.launch(context)
+    /** Starts BGMI through its normal launcher intent. Returns false if it is missing. */
+    fun openBgmi(context: Context): Boolean = runCatching {
+        val intent = context.packageManager
+            .getLaunchIntentForPackage(AppPackages.BGMI_PACKAGE)
+            ?: return@runCatching false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
 
     fun installedModelIds(): List<String> = container.models.installedIds()
 
@@ -62,13 +79,19 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun modelApproxSize(id: String): Long = modelById(id).approxBytes
 
-    fun downloadModel(id: String) = container.models.download(id)
+    fun downloadModel(id: String) {
+        container.models.download(id)
+    }
 
-    fun deleteModel(id: String) = container.models.delete(id)
+    fun deleteModel(id: String) {
+        container.models.delete(id)
+    }
 
     fun compatibilityIssues(): List<String> = container.engine.compatibilityIssues()
 
-    fun clearLog() = container.securityLog.clear()
+    fun clearLog() {
+        container.securityLog.clear()
+    }
 
     fun curveFor(weapon: String): FloatArray =
         container.sprays.profileFor(weapon).samples.map { it.dy }.toFloatArray()
@@ -77,7 +100,9 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun recordingsFor(weapon: String): Int = container.sprays.profiles.value[weapon]?.recordings ?: 0
 
-    fun clearWeapon(weapon: String) = container.sprays.clearWeapon(weapon)
+    fun clearWeapon(weapon: String) {
+        container.sprays.clearWeapon(weapon)
+    }
 
     /** Samples the live recoil pull for 1.6 s and stores it as one take for the weapon. */
     fun recordTake(weapon: String, onFinished: (Int) -> Unit) {
