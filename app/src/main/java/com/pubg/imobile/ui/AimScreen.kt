@@ -1,162 +1,195 @@
 package com.pubg.imobile.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.pubg.imobile.input.CompanionAccessibilityService
 import com.pubg.imobile.model.AimMode
-import com.pubg.imobile.ui.components.ActionButton
-import com.pubg.imobile.ui.components.ScreenFrame
+import com.pubg.imobile.model.AppSettings
+import com.pubg.imobile.ui.components.OptionChips
+import com.pubg.imobile.ui.components.ScreenShell
 import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.components.SliderRow
-import com.pubg.imobile.ui.components.SwitchRow
-import com.pubg.imobile.ui.theme.AccentGreen
+import com.pubg.imobile.ui.components.ToggleRow
 
+/**
+ * Aim and recoil settings. Every correction is a normal Android drag dispatched by the
+ * accessibility service, and only while BGMI owns the screen.
+ */
 @Composable
-fun AimScreen(viewModel: MainViewModel, onBack: () -> Unit) {
-    val settings by viewModel.settings.collectAsState()
-    val accessibility by viewModel.accessibility.collectAsState()
+fun AimScreen(
+    viewModel: MainViewModel,
+    onBack: () -> Unit,
+    onOpenRecorder: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val settings: AppSettings by viewModel.settings.collectAsState()
+    val accessibility = CompanionAccessibilityService.isEnabled(context)
 
-    ScreenFrame(
+    ScreenShell(
         title = "Aim & recoil",
-        subtitle = "Every correction is a normal Android drag",
+        subtitle = "Head only · waits a human moment · never snaps",
         onBack = onBack
     ) {
-        SectionCard(
-            title = "Mode",
-            body = "Head lock steers at the head point only. Assist steers at the upper body."
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        SectionCard(title = "Mode") {
+            OptionChips(
                 listOf(
-                    AimMode.OFF to "Off",
-                    AimMode.ASSIST to "Assist",
-                    AimMode.HEADLOCK to "Head lock"
-                ).forEach { (mode, label) ->
-                    val active = settings.aimMode == mode
-                    ActionButton(
-                        text = label,
-                        onClick = { viewModel.update { it.copy(aimMode = mode) } },
-                        modifier = Modifier.weight(1f),
-                        container = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                    AimMode.OFF.name to "Off — boxes only, zero touch",
+                    AimMode.ASSIST.name to "Upper chest assist",
+                    AimMode.HEADLOCK.name to "Head lock — bullets to the head"
+                ),
+                settings.aimMode.name
+            ) { value ->
+                val mode = AimMode.entries.firstOrNull { it.name == value } ?: settings.aimMode
+                viewModel.update { it.copy(aimMode = mode) }
             }
-            Spacer(Modifier.height(6.dp))
-            SwitchRow(
+        }
+
+        SectionCard(title = "Switches") {
+            ToggleRow(
                 label = "Master switch",
+                subtitle = "Arms or disarms aim and recoil in one tap",
                 checked = settings.masterEnabled,
-                description = "Turns both aim and recoil off without changing any slider"
-            ) { value -> viewModel.update { it.copy(masterEnabled = value) } }
-            SwitchRow(
-                label = "No recoil",
+                onChange = { value -> viewModel.update { it.copy(masterEnabled = value) } }
+            )
+            ToggleRow(
+                label = "Recoil pull",
+                subtitle = "Pulls along the learned spray curve; a generic pull is used until a weapon is recorded",
                 checked = settings.recoilEnabled,
-                description = "Pulls down along the learned spray curve of the selected weapon"
-            ) { value -> viewModel.update { it.copy(recoilEnabled = value) } }
-            SwitchRow(
-                label = "Human jitter",
+                onChange = { value -> viewModel.update { it.copy(recoilEnabled = value) } }
+            )
+            ToggleRow(
+                label = "Human jitter and overshoot",
+                subtitle = "No two pulls are ever identical",
                 checked = settings.jitterEnabled,
-                description = "Sub-pixel wobble so corrections are never identical"
-            ) { value -> viewModel.update { it.copy(jitterEnabled = value) } }
+                onChange = { value -> viewModel.update { it.copy(jitterEnabled = value) } }
+            )
         }
 
-        SectionCard(title = "Sensitivity") {
+        SectionCard(title = "Reaction and reach") {
             SliderRow(
-                label = "Aim sensitivity",
-                valueText = "%.2f".format(settings.aimSensitivity),
-                value = settings.aimSensitivity,
-                range = 0.3f..2.0f
-            ) { value -> viewModel.update { it.copy(aimSensitivity = value) } }
-            SliderRow(
-                label = "Recoil sensitivity",
-                valueText = "%.2f".format(settings.recoilSensitivity),
-                value = settings.recoilSensitivity,
-                range = 0.3f..2.0f
-            ) { value -> viewModel.update { it.copy(recoilSensitivity = value) } }
-            SliderRow(
-                label = "Recoil pull strength",
-                valueText = "%.2f".format(settings.recoilPull),
-                value = settings.recoilPull,
-                range = 0.3f..2.0f
-            ) { value -> viewModel.update { it.copy(recoilPull = value) } }
-        }
-
-        SectionCard(
-            title = "Timing and reach",
-            body = "A short delay after a new target is what keeps the lock human-looking."
-        ) {
-            SliderRow(
-                label = "Assist delay from",
-                valueText = "${settings.assistDelayMinMs} ms",
+                label = "Fastest reaction",
                 value = settings.assistDelayMinMs.toFloat(),
-                range = 20f..200f
-            ) { value -> viewModel.update { it.copy(assistDelayMinMs = value.toInt()) } }
+                range = 20f..110f,
+                valueText = "${settings.assistDelayMinMs} ms",
+                steps = 89,
+                onChange = { value -> viewModel.update { it.copy(assistDelayMinMs = value.toInt()) } }
+            )
             SliderRow(
-                label = "Assist delay to",
-                valueText = "${settings.assistDelayMaxMs} ms",
+                label = "Slowest reaction",
                 value = settings.assistDelayMaxMs.toFloat(),
-                range = 30f..260f
-            ) { value -> viewModel.update { it.copy(assistDelayMaxMs = value.toInt()) } }
+                range = 60f..200f,
+                valueText = "${settings.assistDelayMaxMs} ms",
+                steps = 139,
+                onChange = { value -> viewModel.update { it.copy(assistDelayMaxMs = value.toInt()) } }
+            )
             SliderRow(
                 label = "Lock radius",
-                valueText = "${settings.aimRadiusPx.toInt()} px",
                 value = settings.aimRadiusPx,
-                range = 120f..700f
-            ) { value -> viewModel.update { it.copy(aimRadiusPx = value) } }
+                range = 80f..700f,
+                valueText = "${settings.aimRadiusPx.toInt()} px",
+                onChange = { value -> viewModel.update { it.copy(aimRadiusPx = value) } }
+            )
+        }
+
+        SectionCard(title = "Feel") {
+            SliderRow(
+                label = "Sensitivity",
+                value = settings.aimSensitivity,
+                range = 0.25f..2.0f,
+                valueText = "%.2f".format(settings.aimSensitivity),
+                onChange = { value -> viewModel.update { it.copy(aimSensitivity = value) } }
+            )
+            SliderRow(
+                label = "Smoothing (ease onto the head)",
+                value = settings.aimSmoothing,
+                range = 0.15f..1.0f,
+                valueText = "%.2f".format(settings.aimSmoothing),
+                onChange = { value -> viewModel.update { it.copy(aimSmoothing = value) } }
+            )
+        }
+
+        SectionCard(title = "Recoil strength") {
+            SliderRow(
+                label = "Pull strength",
+                value = settings.recoilPull,
+                range = 0.2f..2.2f,
+                valueText = "%.2f".format(settings.recoilPull),
+                onChange = { value -> viewModel.update { it.copy(recoilPull = value) } }
+            )
+            SliderRow(
+                label = "Recoil sensitivity",
+                value = settings.recoilSensitivity,
+                range = 0.3f..2.0f,
+                valueText = "%.2f".format(settings.recoilSensitivity),
+                onChange = { value -> viewModel.update { it.copy(recoilSensitivity = value) } }
+            )
+            OutlinedButton(onClick = onOpenRecorder, modifier = Modifier.fillMaxWidth()) {
+                Text("Open spray recorder")
+            }
         }
 
         SectionCard(title = "Crosshair") {
             SliderRow(
                 label = "Horizontal",
-                valueText = "%.2f".format(settings.crosshairX),
                 value = settings.crosshairX,
-                range = 0.2f..0.8f
-            ) { value -> viewModel.update { it.copy(crosshairX = value) } }
+                range = 0.2f..0.8f,
+                valueText = "%.2f".format(settings.crosshairX),
+                onChange = { value -> viewModel.update { it.copy(crosshairX = value) } }
+            )
             SliderRow(
                 label = "Vertical",
-                valueText = "%.2f".format(settings.crosshairY),
                 value = settings.crosshairY,
-                range = 0.2f..0.8f
-            ) { value -> viewModel.update { it.copy(crosshairY = value) } }
+                range = 0.2f..0.8f,
+                valueText = "%.2f".format(settings.crosshairY),
+                onChange = { value -> viewModel.update { it.copy(crosshairY = value) } }
+            )
             SliderRow(
                 label = "Size",
-                valueText = "%.1f".format(settings.crosshairSize),
                 value = settings.crosshairSize,
-                range = 0.5f..3.0f
-            ) { value -> viewModel.update { it.copy(crosshairSize = value) } }
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(
-                    0xFF2BE38A.toInt() to "Green",
-                    0xFFFFC53D.toInt() to "Amber",
-                    0xFF3DC8FF.toInt() to "Blue",
-                    0xFFFFFFFF.toInt() to "White"
-                ).forEach { (colour, label) ->
-                    ActionButton(
-                        text = label,
-                        onClick = { viewModel.update { it.copy(crosshairColor = colour) } },
-                        modifier = Modifier.weight(1f),
-                        container = androidx.compose.ui.graphics.Color(colour),
-                        contentColor = androidx.compose.ui.graphics.Color(0xFF07090C)
-                    )
+                range = 0.5f..3.0f,
+                valueText = "%.1f".format(settings.crosshairSize),
+                onChange = { value -> viewModel.update { it.copy(crosshairSize = value) } }
+            )
+            val colourKey = when (settings.crosshairColor) {
+                0xFFFFC53D.toInt() -> "Amber"
+                0xFF3DC8FF.toInt() -> "Blue"
+                0xFFFFFFFF.toInt() -> "White"
+                else -> "Green"
+            }
+            OptionChips(
+                listOf("Green" to "Green", "Amber" to "Amber", "Blue" to "Blue", "White" to "White"),
+                colourKey
+            ) { key ->
+                val colour = when (key) {
+                    "Amber" -> 0xFFFFC53D.toInt()
+                    "Blue" -> 0xFF3DC8FF.toInt()
+                    "White" -> 0xFFFFFFFF.toInt()
+                    else -> 0xFF2BE38A.toInt()
                 }
+                viewModel.update { it.copy(crosshairColor = colour) }
             }
         }
 
         SectionCard(title = "Status") {
-            com.pubg.imobile.ui.components.ValueRow(
-                "Accessibility service",
-                if (accessibility) "Running" else "Off — aim cannot fire without it"
+            Text("Accessibility service: " + if (accessibility) "Running" else "Off — aim cannot fire without it")
+            Text(
+                "Mode: " + when (settings.aimMode) {
+                    AimMode.HEADLOCK -> "Head lock"
+                    AimMode.ASSIST -> "Upper chest assist"
+                    AimMode.OFF -> "Off — boxes only"
+                }
             )
-            com.pubg.imobile.ui.components.ValueRow("Current mode", viewModel.panelLabel())
+            Text(if (settings.masterEnabled) "Master switch: armed" else "Master switch: disarmed — zero touch")
+            Spacer(Modifier.height(2.dp))
         }
     }
 }
