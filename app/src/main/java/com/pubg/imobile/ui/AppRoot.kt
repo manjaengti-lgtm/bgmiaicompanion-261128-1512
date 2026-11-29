@@ -235,7 +235,11 @@ fun AppRoot() {
             )
         }
         composable(Routes.ABOUT) {
-            AboutScreen(onBack = { nav.popBackStack() })
+            // The About page also opens the consent text, which lives on the onboarding page.
+            AboutScreen(
+                onBack = { nav.popBackStack() },
+                onOpenConsent = { nav.navigate(Routes.ONBOARDING) }
+            )
         }
         composable(ROUTE_SPRAY) {
             SprayRecorderScreen(
