@@ -37,7 +37,13 @@ fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             val state: DownloadState = states[info.id] ?: DownloadState.Idle
             val isInstalled: Boolean = installed.contains(info.id)
             val active: Boolean = settings.activeModelId == info.id
-            SectionCard(title = info.name, body = info.description) {
+            SectionCard(title = info.name) {
+                Text(
+                    info.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "About %.1f MB · input %d x %d · %d labels".format(
                         info.approxBytes / 1_000_000f,
@@ -97,19 +103,20 @@ fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         )
                         ActionButton(
                             text = "Delete",
-                            onClick = { viewModel.deleteModel(info.id) },
-                            container = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                            onClick = { viewModel.deleteModel(info.id) }
                         )
                     }
                 }
             }
         }
-        SectionCard(
-            title = "How verification works",
-            body = "Each download is hashed with SHA-256 and the hash is stored beside the file. " +
-                "Start refuses to run a model whose hash no longer matches, so a half-written file can never be used silently."
-        ) {
+        SectionCard(title = "How verification works") {
+            Text(
+                "Each download is hashed with SHA-256 and the hash is stored beside the file. " +
+                    "Start refuses to run a model whose hash no longer matches, so a half-written " +
+                    "file can never be used silently.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(2.dp))
         }
     }

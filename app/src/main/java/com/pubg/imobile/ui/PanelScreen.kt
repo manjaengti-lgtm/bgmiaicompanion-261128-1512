@@ -1,5 +1,6 @@
 package com.pubg.imobile.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,13 +9,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.pubg.imobile.ui.components.ActionButton
 import com.pubg.imobile.ui.components.ScreenFrame
 import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.components.SliderRow
-import com.pubg.imobile.ui.components.SwitchRow
+import com.pubg.imobile.ui.components.ToggleRow
 import com.pubg.imobile.ui.components.ValueRow
 
 @Composable
@@ -24,7 +31,12 @@ fun PanelScreen(
     onOpenOverlaySettings: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsState()
-    val overlay by viewModel.overlay.collectAsState()
+    val context = LocalContext.current
+    var overlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        overlay = Settings.canDrawOverlays(context)
+    }
 
     ScreenFrame(
         title = "Floating panel",
@@ -37,7 +49,10 @@ fun PanelScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton(
                     text = if (overlay) "Re-check" else "Open permission",
-                    onClick = onOpenOverlaySettings,
+                    onClick = {
+                        onOpenOverlaySettings()
+                        overlay = Settings.canDrawOverlays(context)
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 ActionButton(
@@ -51,9 +66,7 @@ fun PanelScreen(
             ActionButton(
                 text = "Hide panel",
                 onClick = { viewModel.toggleOverlay() },
-                modifier = Modifier.fillMaxWidth(),
-                container = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
@@ -70,24 +83,42 @@ fun PanelScreen(
                 value = settings.overlayScale,
                 range = 0.6f..1.8f
             ) { value -> viewModel.update { it.copy(overlayScale = value) } }
-            SwitchRow(
-                label = "Snap to screen edge",
-                checked = settings.edgeSnap,
-                description = "Keeps it out of the middle of the screen after a drag"
+            ToggleRow(
+                "Snap to screen edge",
+                "Keeps it out of the middle of the screen after a drag",
+                settings.edgeSnap
             ) { value -> viewModel.update { it.copy(edgeSnap = value) } }
             ValueRow("Remembered position", "${settings.panelX} · ${settings.panelY}")
         }
 
         SectionCard(title = "Which readouts show") {
-            SwitchRow("AI status", settings.showCapture) { v -> viewModel.update { it.copy(showCapture = v) } }
-            SwitchRow("Processed FPS", settings.showFps) { v -> viewModel.update { it.copy(showFps = v) } }
-            SwitchRow("Visible players", settings.showPlayers) { v -> viewModel.update { it.copy(showPlayers = v) } }
-            SwitchRow("Confidence", settings.showConfidence) { v -> viewModel.update { it.copy(showConfidence = v) } }
-            SwitchRow("Latency", settings.showLatency) { v -> viewModel.update { it.copy(showLatency = v) } }
-            SwitchRow("Enemy HP", settings.showHealth) { v -> viewModel.update { it.copy(showHealth = v) } }
-            SwitchRow("Battery", settings.showBattery) { v -> viewModel.update { it.copy(showBattery = v) } }
-            SwitchRow("Thermal", settings.showThermal) { v -> viewModel.update { it.copy(showThermal = v) } }
-            SwitchRow("Vision profile", settings.showProfile) { v -> viewModel.update { it.copy(showProfile = v) } }
+            ToggleRow("AI status", null, settings.showCapture) { v ->
+                viewModel.update { it.copy(showCapture = v) }
+            }
+            ToggleRow("Processed FPS", null, settings.showFps) { v ->
+                viewModel.update { it.copy(showFps = v) }
+            }
+            ToggleRow("Visible players", null, settings.showPlayers) { v ->
+                viewModel.update { it.copy(showPlayers = v) }
+            }
+            ToggleRow("Confidence", null, settings.showConfidence) { v ->
+                viewModel.update { it.copy(showConfidence = v) }
+            }
+            ToggleRow("Latency", null, settings.showLatency) { v ->
+                viewModel.update { it.copy(showLatency = v) }
+            }
+            ToggleRow("Enemy HP", null, settings.showHealth) { v ->
+                viewModel.update { it.copy(showHealth = v) }
+            }
+            ToggleRow("Battery", null, settings.showBattery) { v ->
+                viewModel.update { it.copy(showBattery = v) }
+            }
+            ToggleRow("Thermal", null, settings.showThermal) { v ->
+                viewModel.update { it.copy(showThermal = v) }
+            }
+            ToggleRow("Vision profile", null, settings.showProfile) { v ->
+                viewModel.update { it.copy(showProfile = v) }
+            }
         }
     }
 }
