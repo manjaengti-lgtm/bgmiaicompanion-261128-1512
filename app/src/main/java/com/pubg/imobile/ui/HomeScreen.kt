@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.components.ActionButton
+import com.pubg.imobile.ui.components.ChecklistLine
 import com.pubg.imobile.ui.components.InfoRow
 import com.pubg.imobile.ui.components.SectionCard
 import com.pubg.imobile.ui.components.StatusDot
@@ -55,8 +57,10 @@ fun HomeScreen(
     onNavigate: (String) -> Unit
 ) {
     val state by vm.engineState.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val gameInstalled = vm.gameInstalled
+    val loadedSettings by vm.settings.collectAsStateWithLifecycle()
+    // Settings arrive from disk a moment after the first frame, so fall back to defaults.
+    val settings: AppSettings = loadedSettings ?: AppSettings()
+    val gameInstalled = vm.bgmiInstalled()
 
     Column(
         modifier = Modifier
@@ -99,7 +103,9 @@ fun HomeScreen(
                 }
                 Switch(
                     checked = settings.masterEnabled,
-                    onCheckedChange = { vm.setMasterEnabled(it) }
+                    onCheckedChange = { armed ->
+                        vm.update { current -> current.copy(masterEnabled = armed) }
+                    }
                 )
             }
         }
@@ -108,7 +114,10 @@ fun HomeScreen(
             InfoRow("Status", state.status)
             InfoRow("Capture", if (state.captureActive) "Active" else "Off")
             InfoRow("Screen", "${state.screenW} × ${state.screenH}")
-            state.error?.let { InfoRow("Cause", it, valueColor = DangerRed) }
+            val error = state.error
+            if (error != null) {
+                InfoRow("Cause", error, valueColor = DangerRed)
+            }
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ActionButton(
@@ -146,15 +155,15 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniTile(Icons.Filled.BatteryFull, "${state.battery}%")
                 MiniTile(Icons.Filled.Thermostat, state.thermal)
-                MiniTile(Icons.Filled.Devices, if (vm.accessibilityEnabled) "Touch ok" else "No touch")
+                MiniTile(Icons.Filled.Devices, if (vm.accessibilityEnabled()) "Touch ok" else "No touch")
             }
         }
 
         SectionCard("Set-up checks") {
             ChecklistLine("Screen capture permission", state.captureActive)
-            ChecklistLine("Floating panel permission", vm.overlayAllowed)
-            ChecklistLine("Accessibility service", vm.accessibilityEnabled)
-            ChecklistLine("Detection model ready", vm.modelReady)
+            ChecklistLine("Floating panel permission", vm.overlayAllowed())
+            ChecklistLine("Accessibility service", vm.accessibilityEnabled())
+            ChecklistLine("Detection model ready", vm.modelReady())
             Spacer(Modifier.height(6.dp))
             ActionButton(
                 text = "Open permissions screen",
@@ -163,20 +172,6 @@ fun HomeScreen(
                 onClick = { onNavigate("permissions") }
             )
         }
-    }
-}
-
-@Composable
-private fun ChecklistLine(text: String, ok: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(9.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (ok) AccentGreen else WarnAmber)
-        )
-        Spacer(Modifier.size(8.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = if (ok) TextPrimary else TextSecondary)
     }
 }
 
