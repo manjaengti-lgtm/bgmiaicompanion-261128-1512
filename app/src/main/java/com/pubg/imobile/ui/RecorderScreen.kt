@@ -8,8 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -25,15 +31,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.data.SprayProfileRepository
-import com.pubg.imobile.ui.components.ActionButton
+import com.pubg.imobile.model.SprayProfile
 import com.pubg.imobile.ui.components.ScreenFrame
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.ValueRow
-import com.pubg.imobile.ui.theme.AccentGreen
-import com.pubg.imobile.ui.theme.DangerRed
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * Spray recorder. Three takes per weapon are measured from live frames, plotted, and stored.
+ * A weapon with no stored takes falls back to the generic default curve.
+ */
 @Composable
 fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -41,7 +47,8 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         (context.applicationContext as CompanionApp).container.engine
     }
     val record by engine.record.collectAsState()
-    val profiles by viewModel.sprays.collectAsState()
+    val profilesFlow = remember(viewModel) { viewModel.sprayProfiles() }
+    val profiles by profilesFlow.collectAsState(initial = emptyMap<String, SprayProfile>())
     val engineState by viewModel.engineState.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -49,12 +56,9 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     var take by remember(weapon) { mutableIntStateOf(1) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    val stored = profiles[weapon]
-    val storedCurve = stored?.takeIf { !it.generic }?.samples?.map { it.dy }.orEmpty()
-    val curve = if (record.samples.isNotEmpty() && !record.active) record.samples
-    else if (record.active) storedCurve
-    else storedCurve
     val recording = record.active
+    val stored: SprayProfile? = profiles[weapon]
+    val storedCurve: List<Float> = stored?.takeIf { !it.generic }?.samples?.map { it.dy }.orEmpty()
 
     fun startTake() {
         if (recording) {
@@ -87,60 +91,92 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         subtitle = "Learns the real climb of a weapon from live drags",
         onBack = onBack
     ) {
-        SectionCard(
-            title = "Weapon",
-            body = "The chosen weapon is also what no-recoil uses in a match."
+        Block(
+            title = "How to record",
+            note = "Stand still, aim at a wall, press Record, then hold fire and do not drag. " +
+                "Repeats are rescaled per shot so it never looks machine-perfect. " +
+                "A weapon with no takes falls back to the generic default curve."
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "Start the AI, hold fire for about three seconds, then stop.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Block(title = "Weapon", note = "The chosen weapon is also what no-recoil uses in a match.") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 SprayProfileRepository.COMMON_WEAPONS.take(4).forEach { item ->
-                    val active = weapon == item
-                    ActionButton(
-                        text = item,
+                    FilterChip(
+                        selected = weapon == item,
                         onClick = { weapon = item },
-                        modifier = Modifier.weight(1f),
-                        container = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
+                        label = { Text(item) }
                     )
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 SprayProfileRepository.COMMON_WEAPONS.drop(4).forEach { item ->
-                    val active = weapon == item
-                    ActionButton(
-                        text = item,
+                    FilterChip(
+                        selected = weapon == item,
                         onClick = { weapon = item },
-                        modifier = Modifier.weight(1f),
-                        container = if (active) AccentGreen else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (active) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
+                        label = { Text(item) }
                     )
                 }
             }
         }
 
-        SectionCard(title = "Record", body = "Start the AI, hold fire for about three seconds, then stop.") {
-            ValueRow("Weapon", weapon)
-            ValueRow("Take", "$take of 3")
-            ValueRow("Time left", "${(record.remainingMs / 1000f)} s")
-            ValueRow("Capture", if (engineState.captureActive) "Live" else "Not running")
-            Spacer(Modifier.height(6.dp))
-            ActionButton(
-                text = if (recording) "Stop recording" else "Start recording",
-                onClick = { startTake() },
-                modifier = Modifier.fillMaxWidth(),
-                container = if (recording) DangerRed else MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+        Block(title = "Take", note = "Up to three takes per weapon.") {
+            Line("Weapon", weapon)
+            Line("Take", "$take of 3")
+            Line("Time left", "${record.remainingMs / 1000f} s")
+            Line("Capture", if (engineState.captureActive) "Live" else "Not running")
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = { startTake() },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (recording) "Stop take" else "Record take $take") }
+                OutlinedButton(
+                    onClick = { viewModel.clearSpray(weapon) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Clear weapon") }
+            }
+            if (recording) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Recording — ${record.remainingMs / 1000f} s left",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             message?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        SectionCard(title = "Curve preview", body = "Height of each bar is the downward pull of that sample.") {
-            val shown = curve.takeLast(40)
+        Block(
+            title = "Curve — $weapon",
+            note = when {
+                stored == null || stored.generic -> "Generic default curve in use."
+                else -> "Your curve, ${stored.recordings} take(s) stored, ${stored.samples.size} samples."
+            }
+        ) {
+            val shown = storedCurve.takeLast(40)
             val peak = shown.maxOrNull()?.coerceAtLeast(1f) ?: 1f
             if (shown.isEmpty()) {
                 Text(
@@ -151,29 +187,26 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(70.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     shown.forEach { value ->
                         val fraction = (value / peak).coerceIn(0.05f, 1f)
-                        Column(
-                            Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Spacer(Modifier.weight(1f - fraction))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height((62 * fraction).dp)
-                                    .barColor()
-                            )
-                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height((62 * fraction).dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primary,
+                                    RoundedCornerShape(3.dp)
+                                )
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
         }
 
-        SectionCard(title = "Saved profiles") {
+        Block(title = "Saved profiles") {
             if (profiles.isEmpty()) {
                 Text(
                     "Nothing recorded yet — the generic curve is used until you record one.",
@@ -182,15 +215,13 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 )
             } else {
                 profiles.values.sortedBy { it.weapon }.forEach { profile ->
-                    ValueRow(profile.weapon, "${profile.samples.size} samples · ${profile.recordings} takes")
-                    ActionButton(
-                        text = "Clear ${profile.weapon}",
-                        onClick = { viewModel.clearSpray(profile.weapon) },
-                        modifier = Modifier.fillMaxWidth(),
-                        container = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                    Line(profile.weapon, "${profile.samples.size} samples · ${profile.recordings} takes")
                     Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.clearSpray(profile.weapon) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Clear ${profile.weapon}") }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -198,5 +229,50 @@ fun RecorderScreen(viewModel: MainViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Modifier.barColor(): Modifier =
-    this.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))
+private fun Block(
+    title: String,
+    note: String? = null,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (note != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Line(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
