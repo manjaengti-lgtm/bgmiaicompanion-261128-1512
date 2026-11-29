@@ -191,6 +191,3 @@ fun AimScreen(
         }
     }
 }
-
-@Suppress("unused")
-private val keepLegacySliderImport = SliderRow::class

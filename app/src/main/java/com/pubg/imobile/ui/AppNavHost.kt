@@ -9,8 +9,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -18,6 +18,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
 @Composable
 fun AppNavHost(
@@ -29,7 +30,11 @@ fun AppNavHost(
     onOpenBatterySettings: () -> Unit
 ) {
     val navController = rememberNavController()
-    val notice by viewModel.notice.collectAsState()
+
+    // The message stream from the ViewModel is widened to a plain text flow first, so the
+    // compiler always has a concrete type to work with on the delegate below.
+    val noticeFlow: Flow<String?> = viewModel.notice
+    val noticeState: State<String?> = noticeFlow.collectAsState(initial = null)
 
     Box(Modifier.fillMaxSize()) {
         NavHost(navController = navController, startDestination = startRoute) {
@@ -71,7 +76,11 @@ fun AppNavHost(
             }
 
             composable(Routes.AIM) {
-                AimScreen(viewModel) { navController.popBackStack() }
+                AimScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenRecorder = { navController.navigate(Routes.RECORDER) }
+                )
             }
 
             composable(Routes.RECORDER) {
@@ -102,7 +111,7 @@ fun AppNavHost(
             }
         }
 
-        val current = notice
+        val current: String? = noticeState.value
         if (current != null) {
             LaunchedEffect(current) {
                 delay(2600)
