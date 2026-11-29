@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pubg.imobile.AppContainer
 import com.pubg.imobile.data.CompanionPermissions
+import com.pubg.imobile.data.DownloadState
 import com.pubg.imobile.data.isBgmiInstalled
 import com.pubg.imobile.engine.EngineState
 import com.pubg.imobile.input.CompanionAccessibilityService
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -35,6 +37,21 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val engineState: StateFlow<EngineState> = container.engine.state
+
+    /** Live download progress per model id, straight from the model repository. */
+    val downloads: StateFlow<Map<String, DownloadState>> = container.models.states
+
+    /** Model ids that are fully installed on disk and verified with a stored checksum. */
+    val installed: StateFlow<Set<String>> = container.models.states
+        .map { states ->
+            val finished = states.filterValues { it is DownloadState.Done }.keys
+            (finished + container.models.installedIds()).toSet()
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            container.models.installedIds().toSet()
+        )
 
     private val _permissions = MutableStateFlow(PermissionSnapshot())
     val permissions: StateFlow<PermissionSnapshot> = _permissions.asStateFlow()

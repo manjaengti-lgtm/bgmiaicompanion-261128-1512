@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,18 +24,9 @@ import com.pubg.imobile.ui.theme.WarnAmber
 
 @Composable
 fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
-    val settings by viewModel.settings.collectAsState()
-    val states by viewModel.downloads.collectAsState()
-    val installed by viewModel.installed.collectAsState()
-
-    // A freshly installed model becomes the active one, so nobody can end up starting the AI
-    // against a model that is not on disk.
-    LaunchedEffect(installed) {
-        val ids = installed
-        if (ids.isNotEmpty() && settings.activeModelId !in ids) {
-            viewModel.update { it.copy(activeModelId = ids.first()) }
-        }
-    }
+    val settings: com.pubg.imobile.model.AppSettings by viewModel.settings.collectAsState()
+    val states: Map<String, DownloadState> by viewModel.downloads.collectAsState()
+    val installed: Set<String> by viewModel.installed.collectAsState()
 
     ScreenFrame(
         title = "Models",
@@ -44,12 +34,12 @@ fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         onBack = onBack
     ) {
         MODEL_CATALOG.forEach { info ->
-            val state = states[info.id] ?: DownloadState.Idle
-            val isInstalled = installed.contains(info.id)
-            val active = settings.activeModelId == info.id
+            val state: DownloadState = states[info.id] ?: DownloadState.Idle
+            val isInstalled: Boolean = installed.contains(info.id)
+            val active: Boolean = settings.activeModelId == info.id
             SectionCard(title = info.name, body = info.description) {
                 Text(
-                    "About %.1f MB · input %d×%d · %d labels".format(
+                    "About %.1f MB · input %d x %d · %d labels".format(
                         info.approxBytes / 1_000_000f,
                         info.inputSize,
                         info.inputSize,
@@ -67,7 +57,10 @@ fun ModelsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
-                            "Downloading %.1f / %.1f MB".format(state.bytes / 1_000_000f, state.total / 1_000_000f),
+                            "Downloading %.1f / %.1f MB".format(
+                                state.bytes / 1_000_000f,
+                                state.total / 1_000_000f
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
