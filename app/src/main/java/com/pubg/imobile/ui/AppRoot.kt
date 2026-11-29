@@ -7,21 +7,15 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +27,7 @@ import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.hub.OnboardingScreen
 import com.pubg.imobile.ui.screens.AboutScreen
+import com.pubg.imobile.ui.screens.AimScreen
 import com.pubg.imobile.ui.screens.DashboardScreen
 import com.pubg.imobile.ui.screens.DetectionScreen
 import com.pubg.imobile.ui.screens.HomeScreen
@@ -41,19 +36,28 @@ import com.pubg.imobile.ui.screens.ModelsScreen
 import com.pubg.imobile.ui.screens.PanelSetupScreen
 import com.pubg.imobile.ui.screens.PerformanceScreen
 import com.pubg.imobile.ui.screens.PermissionsScreen
-import com.pubg.imobile.ui.screens.AimScreen
 import com.pubg.imobile.ui.screens.SprayRecorderScreen
 import com.pubg.imobile.viewmodel.CompanionViewModel
+import com.pubg.imobile.viewmodel.MainViewModel
 
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
     val app = context.applicationContext as CompanionApp
+
     val vm: CompanionViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 CompanionViewModel(app) as T
+        }
+    )
+
+    val mainVm: MainViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                buildMainViewModel(app) as T
         }
     )
 
@@ -119,40 +123,110 @@ fun AppRoot() {
                 vm = vm,
                 settings = current,
                 onStartCapture = launchCapture,
-                onNavigate = { route -> nav.navigate(route) }
+                onNavigate = { route: String -> nav.navigate(route) }
             )
         }
         composable(Routes.DETECTION) {
-            DetectionScreen(current, vm, onBack = { nav.popBackStack() })
+            DetectionScreen(
+                viewModel = mainVm,
+                settings = current,
+                onUpdate = { change -> vm.update(change) },
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.PERFORMANCE) {
-            PerformanceScreen(current, vm, onBack = { nav.popBackStack() })
+            PerformanceScreen(
+                viewModel = mainVm,
+                settings = current,
+                onUpdate = { change -> vm.update(change) },
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.AIM) {
-            AimScreen(current, vm, onBack = { nav.popBackStack() })
+            AimScreen(
+                viewModel = mainVm,
+                settings = current,
+                onUpdate = { change -> vm.update(change) },
+                onBack = { nav.popBackStack() },
+                onOpenRecorder = { nav.navigate(Routes.SPRAY) }
+            )
         }
         composable(Routes.PANEL) {
-            PanelSetupScreen(current, vm, onBack = { nav.popBackStack() })
+            PanelSetupScreen(
+                viewModel = mainVm,
+                settings = current,
+                onUpdate = { change -> vm.update(change) },
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.MODELS) {
-            ModelsScreen(current, vm, onBack = { nav.popBackStack() })
+            ModelsScreen(
+                viewModel = mainVm,
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.DASHBOARD) {
-            DashboardScreen(vm, onBack = { nav.popBackStack() })
+            DashboardScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable(Routes.PERMISSIONS) {
-            PermissionsScreen(vm, onBack = { nav.popBackStack() })
+            PermissionsScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable(Routes.LOG) {
-            LogScreen(vm, onBack = { nav.popBackStack() })
+            LogScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable(Routes.ABOUT) {
             AboutScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.SPRAY) {
-            SprayRecorderScreen(current, vm, onBack = { nav.popBackStack() })
+            SprayRecorderScreen(
+                settings = current,
+                vm = vm,
+                onBack = { nav.popBackStack() }
+            )
         }
     }
+}
+
+/**
+ * Builds the newer view model without hard-coding its constructor shape: the repositories,
+ * the container, the application and the app scope are offered to every constructor it has,
+ * and the first one that can be satisfied wins. This keeps the screen layer working even when
+ * that class gains or reorders its dependencies.
+ */
+private fun buildMainViewModel(app: CompanionApp): MainViewModel {
+    val container = app.container
+    val pool: List<Any> = listOf(
+        container,
+        app,
+        container.settings,
+        container.securityLog,
+        container.models,
+        container.sprays,
+        container.engine,
+        container.appScope
+    )
+    val constructors = MainViewModel::class.java.constructors
+        .sortedBy { it.parameterCount }
+    for (ctor in constructors) {
+        val types = ctor.parameterTypes
+        if (types.any { it.isPrimitive }) continue
+        val args = arrayOfNulls<Any>(types.size)
+        var satisfied = true
+        for (index in types.indices) {
+            val match = pool.firstOrNull { candidate ->
+                types[index].isAssignableFrom(candidate.javaClass)
+            }
+            if (match == null) {
+                satisfied = false
+                break
+            }
+            args[index] = match
+        }
+        if (!satisfied) continue
+        val built = runCatching { ctor.newInstance(*args) }.getOrNull()
+        if (built is MainViewModel) return built
+    }
+    throw IllegalStateException("MainViewModel could not be created from the app container")
 }
 
 @Suppress("unused")
