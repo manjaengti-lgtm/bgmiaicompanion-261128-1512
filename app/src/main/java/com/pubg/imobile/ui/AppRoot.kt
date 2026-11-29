@@ -198,7 +198,6 @@ fun AppRoot() {
         }
         composable(Routes.AIM) {
             AimScreen(
-                viewModel = mainVm,
                 settings = current,
                 onUpdate = { change: (AppSettings) -> AppSettings -> vm.update(change) },
                 onBack = { nav.popBackStack() },
@@ -219,21 +218,27 @@ fun AppRoot() {
             )
         }
         composable(Routes.DASHBOARD) {
-            DashboardScreen(vm = vm, onBack = { nav.popBackStack() })
+            DashboardScreen(
+                state = engineState,
+                settings = current,
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.PERMISSIONS) {
-            PermissionsScreen(vm = vm, onBack = { nav.popBackStack() })
+            PermissionsScreen(
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.LOG) {
-            LogScreen(vm = vm, onBack = { nav.popBackStack() })
+            LogScreen(
+                onBack = { nav.popBackStack() }
+            )
         }
         composable(Routes.ABOUT) {
             AboutScreen(onBack = { nav.popBackStack() })
         }
         composable(ROUTE_SPRAY) {
             SprayRecorderScreen(
-                settings = current,
-                vm = vm,
                 onBack = { nav.popBackStack() }
             )
         }

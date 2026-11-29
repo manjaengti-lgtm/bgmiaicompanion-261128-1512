@@ -1,47 +1,157 @@
 package com.pubg.imobile.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.pubg.imobile.engine.EngineState
 import com.pubg.imobile.engine.SceneAnalyzer
 import com.pubg.imobile.model.AppSettings
-import com.pubg.imobile.ui.components.ScreenShell
-import com.pubg.imobile.ui.components.SectionCard
-import com.pubg.imobile.ui.components.StatRow
+import com.pubg.imobile.model.DetClass
+import kotlin.math.roundToInt
 
+/**
+ * Live dashboard. Every value here is measured at runtime — nothing is estimated or invented.
+ */
 @Composable
 fun DashboardScreen(state: EngineState, settings: AppSettings, onBack: () -> Unit) {
-    ScreenShell(title = "Dashboard", subtitle = "Measured values only", onBack = onBack) {
-        SectionCard(title = "Pipeline") {
-            StatRow("Backend", state.backend)
-            StatRow("Processed FPS", if (state.running) "%.1f".format(state.fps) else "—", accent = true)
-            StatRow("Total latency", if (state.running) "${state.latencyMs.toInt()} ms" else "—")
-            StatRow("Scene scan", "${state.stageSceneMs.toInt()} ms")
-            StatRow("Pre-process", "${state.stagePreMs.toInt()} ms")
-            StatRow("Inference", "${state.stageInferMs.toInt()} ms")
-            StatRow("Track step", "${state.stagePostMs.toInt()} ms")
-            StatRow("Frames processed", state.framesProcessed.toString())
-            StatRow("Frames dropped", state.dropped.toString())
+    val selfCount = state.tracks.count { it.isSelf }
+    val botCount = state.tracks.count { it.det.cls == DetClass.BOT }
+    val playerCount = state.tracks.count { !it.isSelf && it.det.cls == DetClass.PLAYER }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = "Dashboard",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
-        SectionCard(title = "Scene") {
-            StatRow("Guess", SceneAnalyzer.sceneLabel(state.scene))
-            StatRow("Vision profile", SceneAnalyzer.label(state.profile))
-            StatRow("Capture size", if (state.captureW > 0) "${state.captureW} × ${state.captureH}" else "—")
-            StatRow("Screen size", if (state.screenW > 0) "${state.screenW} × ${state.screenH}" else "—")
+        Text(
+            text = "Only measured values. Nothing here is estimated.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+
+        Block("Capture") {
+            Metric("Capture state", if (state.captureActive) "Live" else "Not capturing")
+            Metric("Capture size", if (state.captureW > 0) "${state.captureW}×${state.captureH}" else "—")
+            Metric("Screen size", if (state.screenW > 0) "${state.screenW}×${state.screenH}" else "—")
+            Metric("Status", state.status)
+            state.error?.let { Metric("Last cause", it) }
         }
-        SectionCard(title = "Detections") {
-            StatRow("Visible players", state.playerCount.toString())
-            StatRow("Tracked boxes", state.tracks.size.toString())
-            StatRow("Top confidence", if (state.topConfidence > 0f) "${(state.topConfidence * 100).toInt()}%" else "—")
-            StatRow("Average confidence", if (state.avgConfidence > 0f) "%.2f".format(state.avgConfidence) else "—")
-            StatRow("Enemy HP", state.health?.summary() ?: "—")
-            StatRow("HP source", state.health?.label ?: "—")
+
+        Block("Inference") {
+            Metric("Processed FPS (measured)", "${state.fps.roundToInt()}")
+            Metric("Frame latency", "${state.latencyMs.roundToInt()} ms")
+            Metric("Pre-processing", "${state.stagePreMs.roundToInt()} ms")
+            Metric("Inference", "${state.stageInferMs.roundToInt()} ms")
+            Metric("Post-processing", "${state.stagePostMs.roundToInt()} ms")
+            Metric("Scene analysis", "${state.stageSceneMs.roundToInt()} ms")
+            Metric("Frames processed", "${state.framesProcessed}")
+            Metric("Dropped frames", "${state.dropped} (${state.dropsPerSecond}/s)")
+            Metric("Backend", state.backend)
+            Metric("Target rate", "${settings.targetFps} FPS")
         }
-        SectionCard(title = "Device") {
-            StatRow("Battery", "${state.battery}%")
-            StatRow("Thermal", state.thermal)
-            StatRow("Target", "${settings.targetFps} per second")
-            StatRow("Aim mode", settings.aimMode.name)
-            StatRow("Master", if (settings.masterEnabled) "Armed" else "Disarmed")
+
+        Block("Detections") {
+            Metric("Visible players", "$playerCount")
+            Metric("Bots", "$botCount")
+            Metric("Self identified", "$selfCount")
+            Metric("Top confidence", "${(state.topConfidence * 100).roundToInt()}%")
+            Metric("Average confidence", "${(state.avgConfidence * 100).roundToInt()}%")
+            Metric("Boxes drawn", "${state.tracks.size}")
+            Metric("Aim target", state.aimTarget?.let { "track ${it.trackId}" } ?: "—")
         }
+
+        Block("Scene") {
+            Metric("Scene guess", SceneAnalyzer.sceneLabel(state.scene))
+            Metric("Normalisation", SceneAnalyzer.label(state.profile))
+            Metric("HUD regions", "${state.hudRegions.size}")
+        }
+
+        Block("Device") {
+            Metric("Battery", "${state.battery}%")
+            Metric("Thermal", state.thermal)
+            Metric("Armed", if (state.armed) "Yes" else "No")
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun Block(title: String, content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
