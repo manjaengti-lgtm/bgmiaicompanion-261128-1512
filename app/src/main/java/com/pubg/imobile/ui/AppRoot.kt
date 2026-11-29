@@ -35,6 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.capture.CaptureService
 import com.pubg.imobile.data.AppPackages
+import com.pubg.imobile.model.AppSettings
 import com.pubg.imobile.ui.hub.OnboardingScreen
 import com.pubg.imobile.ui.screens.AboutScreen
 import com.pubg.imobile.ui.screens.AimScreen
@@ -48,6 +49,9 @@ import com.pubg.imobile.ui.screens.PerformanceScreen
 import com.pubg.imobile.ui.screens.PermissionsScreen
 import com.pubg.imobile.ui.screens.SprayRecorderScreen
 import com.pubg.imobile.viewmodel.CompanionViewModel
+
+/** Route of the spray recorder. A literal so it never depends on a missing constant. */
+private const val ROUTE_SPRAY = "spray"
 
 @Composable
 fun AppRoot() {
@@ -145,6 +149,8 @@ fun AppRoot() {
         return
     }
 
+    val applyChange: ((AppSettings) -> AppSettings) -> Unit = { change -> vm.update(change) }
+
     NavHost(
         navController = nav,
         startDestination = if (current.onboardingDone) Routes.HOME else Routes.ONBOARDING,
@@ -178,15 +184,15 @@ fun AppRoot() {
         composable(Routes.DETECTION) {
             DetectionScreen(
                 settings = current,
-                onUpdate = { change -> vm.update(change) },
+                onUpdate = { change: (AppSettings) -> AppSettings -> vm.update(change) },
                 onBack = { nav.popBackStack() }
             )
         }
         composable(Routes.PERFORMANCE) {
             PerformanceScreen(
-                viewModel = mainVm,
                 settings = current,
-                onUpdate = { change -> vm.update(change) },
+                state = engineState,
+                onUpdate = applyChange,
                 onBack = { nav.popBackStack() }
             )
         }
@@ -194,16 +200,15 @@ fun AppRoot() {
             AimScreen(
                 viewModel = mainVm,
                 settings = current,
-                onUpdate = { change -> vm.update(change) },
+                onUpdate = { change: (AppSettings) -> AppSettings -> vm.update(change) },
                 onBack = { nav.popBackStack() },
-                onOpenRecorder = { nav.navigate(Routes.SPRAY) }
+                onOpenRecorder = { nav.navigate(ROUTE_SPRAY) }
             )
         }
         composable(Routes.PANEL) {
             PanelSetupScreen(
-                viewModel = mainVm,
+                vm = vm,
                 settings = current,
-                onUpdate = { change -> vm.update(change) },
                 onBack = { nav.popBackStack() }
             )
         }
@@ -225,7 +230,7 @@ fun AppRoot() {
         composable(Routes.ABOUT) {
             AboutScreen(onBack = { nav.popBackStack() })
         }
-        composable(Routes.SPRAY) {
+        composable(ROUTE_SPRAY) {
             SprayRecorderScreen(
                 settings = current,
                 vm = vm,
