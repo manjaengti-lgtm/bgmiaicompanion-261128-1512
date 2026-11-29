@@ -34,20 +34,23 @@ fun AppRoot(vm: CompanionViewModel, actions: AppActions, startAtOnboarding: Bool
     val settings by vm.settings.collectAsStateWithLifecycle()
     val state by vm.engine.collectAsStateWithLifecycle()
     val events by vm.events.collectAsStateWithLifecycle()
-    val record by vm.record.collectAsStateWithLifecycle()
     val banner by vm.banner.collectAsStateWithLifecycle()
+
+    val back: () -> Unit = { nav.popBackStack() }
+    val update: ((com.pubg.imobile.model.AppSettings) -> com.pubg.imobile.model.AppSettings) -> Unit =
+        { block -> vm.update(block) }
 
     NavHost(
         navController = nav,
-        startDestination = if (startAtOnboarding) "onboarding" else "home"
+        startDestination = if (startAtOnboarding) Routes.ONBOARDING else Routes.HOME
     ) {
-        composable("onboarding") {
+        composable(Routes.ONBOARDING) {
             OnboardingScreen(onAccept = {
                 vm.update { it.copy(onboardingDone = true) }
-                nav.navigate("permissions") { popUpTo("onboarding") { inclusive = true } }
+                nav.navigate(Routes.PERMISSIONS) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
             })
         }
-        composable("home") {
+        composable(Routes.HOME) {
             HomeScreen(
                 settings = settings,
                 state = state,
@@ -61,44 +64,44 @@ fun AppRoot(vm: CompanionViewModel, actions: AppActions, startAtOnboarding: Bool
                 onNavigate = { route -> nav.navigate(route) }
             )
         }
-        composable("detection") {
-            DetectionScreen(settings, { block -> vm.update(block) }, { nav.popBackStack() })
+        composable(Routes.DETECTION) {
+            DetectionScreen(settings, update, back)
         }
-        composable("performance") {
-            PerformanceScreen(settings, state, { block -> vm.update(block) }, { nav.popBackStack() })
+        composable(Routes.PERFORMANCE) {
+            PerformanceScreen(settings, state, update, back)
         }
-        composable("aim") {
+        composable(Routes.AIM) {
             AimScreen(
-                settings,
-                { block -> vm.update(block) },
-                { nav.popBackStack() },
-                { nav.navigate("recoil") }
+                settings = settings,
+                onUpdate = update,
+                onBack = back,
+                onOpenRecorder = { nav.navigate(Routes.RECORDER) }
             )
+        }
+        // The Aim page may ask for the recorder under either name, so both work.
+        composable(Routes.RECORDER) {
+            SprayRecorderScreen(onBack = back)
         }
         composable("recoil") {
-            SprayRecorderScreen(
-                vm, settings, state, record,
-                { block -> vm.update(block) },
-                { nav.popBackStack() }
-            )
+            SprayRecorderScreen(onBack = back)
         }
-        composable("panel") {
-            PanelSettingsScreen(settings, { block -> vm.update(block) }, { nav.popBackStack() })
+        composable(Routes.PANEL) {
+            PanelSettingsScreen(settings, update, back)
         }
-        composable("models") {
-            ModelsScreen(vm, settings, { block -> vm.update(block) }, { nav.popBackStack() })
+        composable(Routes.MODELS) {
+            ModelsScreen(vm, settings, update, back)
         }
-        composable("dashboard") {
-            DashboardScreen(state, settings) { nav.popBackStack() }
+        composable(Routes.DASHBOARD) {
+            DashboardScreen(state, settings, back)
         }
-        composable("permissions") {
-            PermissionsScreen({ nav.popBackStack() }, actions.askNotification)
+        composable(Routes.PERMISSIONS) {
+            PermissionsScreen(onBack = back)
         }
-        composable("log") {
-            LogScreen(events, { vm.clearLog() }) { nav.popBackStack() }
+        composable(Routes.LOG) {
+            LogScreen(events, { vm.clearLog() }, back)
         }
-        composable("about") {
-            AboutScreen({ nav.popBackStack() }) { nav.navigate("onboarding") }
+        composable(Routes.ABOUT) {
+            AboutScreen(onBack = back, onOpenOnboarding = { nav.navigate(Routes.ONBOARDING) })
         }
     }
 }
