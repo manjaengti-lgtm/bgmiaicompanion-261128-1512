@@ -10,8 +10,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Package visibility: the game is queried by its own package id, which is different
-         from our own applicationId (com.arin.bgmicompanion). -->
+    <!-- The game is queried by its own package id, which is different from our
+         applicationId (com.arin.bgmicompanion). BGMI stays com.pubg.imobile everywhere. -->
     <queries>
         <package android:name="com.pubg.imobile" />
     </queries>
@@ -19,9 +19,9 @@
     <application
         android:name=".CompanionApp"
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.BgmiCompanion">
 
@@ -46,7 +46,8 @@
         <service
             android:name=".overlay.OverlayService"
             android:enabled="true"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|uiMode" />
 
         <service
             android:name=".input.CompanionAccessibilityService"

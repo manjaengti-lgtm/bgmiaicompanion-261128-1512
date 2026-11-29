@@ -1,95 +1,47 @@
 package com.pubg.imobile.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.pubg.imobile.ui.MainViewModel
-import com.pubg.imobile.ui.components.Caption
-import com.pubg.imobile.ui.components.CompanionScreen
-import com.pubg.imobile.ui.components.PanelCard
-import com.pubg.imobile.ui.components.StatTile
-import com.pubg.imobile.ui.components.SwitchSetting
+import com.pubg.imobile.engine.EngineState
+import com.pubg.imobile.engine.SceneAnalyzer
+import com.pubg.imobile.model.AppSettings
+import com.pubg.imobile.ui.components.ScreenShell
+import com.pubg.imobile.ui.components.SectionCard
+import com.pubg.imobile.ui.components.StatRow
 
 @Composable
-fun DashboardScreen(
-    viewModel: MainViewModel,
-    onBack: () -> Unit,
-    onRequestCapture: () -> Unit,
-    onOpenOverlaySettings: () -> Unit
-) {
-    val state by viewModel.engine.collectAsState()
-    val settings by viewModel.settings.collectAsState()
-    val events by viewModel.events.collectAsState()
-
-    CompanionScreen(
-        title = "Dashboard",
-        subtitle = "Everything the engine is doing, right now",
-        onBack = onBack
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = { onRequestCapture() },
-                enabled = !state.running,
-                modifier = Modifier.weight(1f).height(72.dp)
-            ) { Text("START AI", style = MaterialTheme.typography.titleMedium) }
-            OutlinedButton(
-                onClick = { viewModel.stopCapture() },
-                enabled = state.running || state.captureActive,
-                modifier = Modifier.weight(1f).height(72.dp)
-            ) { Text("STOP AI", style = MaterialTheme.typography.titleMedium) }
+fun DashboardScreen(state: EngineState, settings: AppSettings, onBack: () -> Unit) {
+    ScreenShell(title = "Dashboard", subtitle = "Measured values only", onBack = onBack) {
+        SectionCard(title = "Pipeline") {
+            StatRow("Backend", state.backend)
+            StatRow("Processed FPS", if (state.running) "%.1f".format(state.fps) else "—", accent = true)
+            StatRow("Total latency", if (state.running) "${state.latencyMs.toInt()} ms" else "—")
+            StatRow("Scene scan", "${state.stageSceneMs.toInt()} ms")
+            StatRow("Pre-process", "${state.stagePreMs.toInt()} ms")
+            StatRow("Inference", "${state.stageInferMs.toInt()} ms")
+            StatRow("Track step", "${state.stagePostMs.toInt()} ms")
+            StatRow("Frames processed", state.framesProcessed.toString())
+            StatRow("Frames dropped", state.dropped.toString())
         }
-
-        PanelCard(title = "Live AI readout") {
-            Caption(state.status)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("FPS", "%.1f".format(state.fps), Modifier.weight(1f))
-                StatTile("Visible", state.playerCount.toString(), Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Latency", "%.1f ms".format(state.latencyMs), Modifier.weight(1f))
-                StatTile("Best conf", "${(state.avgConfidence * 100).toInt()}%", Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Dropped/s", state.dropsPerSecond.toString(), Modifier.weight(1f))
-                StatTile("Capture", if (state.captureActive) "ON" else "OFF", Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Battery", "${state.battery}%", Modifier.weight(1f))
-                StatTile("Thermal", state.thermal, Modifier.weight(1f))
-            }
-            Caption("Enemy HP: ${state.health?.takeIf { it.hasValue }?.let { "${it.summary()} (${it.label})" } ?: "—"}")
+        SectionCard(title = "Scene") {
+            StatRow("Guess", SceneAnalyzer.sceneLabel(state.scene))
+            StatRow("Vision profile", SceneAnalyzer.label(state.profile))
+            StatRow("Capture size", if (state.captureW > 0) "${state.captureW} × ${state.captureH}" else "—")
+            StatRow("Screen size", if (state.screenW > 0) "${state.screenW} × ${state.screenH}" else "—")
         }
-
-        SwitchSetting(
-            title = "Floating window",
-            subtitle = "Separate toggle for the overlay panel and boxes.",
-            checked = settings.showHudOverlay,
-            onChange = { viewModel.toggleOverlay() }
-        )
-
-        OutlinedButton(onClick = { onOpenOverlaySettings() }) { Text("Overlay settings") }
-
-        PanelCard(title = "Recent events") {
-            if (events.isEmpty()) {
-                Caption("No events yet.")
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    events.take(12).forEach { event ->
-                        Caption("${event.level} · ${event.type} · ${event.fields.entries.joinToString(" ") { "${it.key}=${it.value}" }}")
-                    }
-                }
-            }
+        SectionCard(title = "Detections") {
+            StatRow("Visible players", state.playerCount.toString())
+            StatRow("Tracked boxes", state.tracks.size.toString())
+            StatRow("Top confidence", if (state.topConfidence > 0f) "${(state.topConfidence * 100).toInt()}%" else "—")
+            StatRow("Average confidence", if (state.avgConfidence > 0f) "%.2f".format(state.avgConfidence) else "—")
+            StatRow("Enemy HP", state.health?.summary() ?: "—")
+            StatRow("HP source", state.health?.label ?: "—")
+        }
+        SectionCard(title = "Device") {
+            StatRow("Battery", "${state.battery}%")
+            StatRow("Thermal", state.thermal)
+            StatRow("Target", "${settings.targetFps} per second")
+            StatRow("Aim mode", settings.aimMode.name)
+            StatRow("Master", if (settings.masterEnabled) "Armed" else "Disarmed")
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.pubg.imobile.data
 
 import android.content.Context
+import com.pubg.imobile.model.STARTER_MODEL_ID
 import com.pubg.imobile.model.SecurityEventType
 import com.pubg.imobile.model.modelById
 import kotlinx.coroutines.CoroutineScope
@@ -31,11 +32,15 @@ class ModelRepository(
     private val dir: File = File(context.filesDir, "models").apply { mkdirs() }
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
         .build()
 
     private val _states = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val states: StateFlow<Map<String, DownloadState>> = _states.asStateFlow()
+
+    init {
+        scope.launch(Dispatchers.IO) { installBundled() }
+    }
 
     fun fileFor(id: String): File = File(dir, "$id.onnx")
     private fun sidecarFor(id: String): File = File(dir, "$id.sha256")
@@ -51,7 +56,35 @@ class ModelRepository(
     fun sizeOnDisk(id: String): Long = fileFor(id).length()
 
     fun stateFor(id: String): DownloadState =
-        _states.value[id] ?: if (isInstalled(id)) DownloadState.Done(recordedChecksum(id).orEmpty(), sizeOnDisk(id)) else DownloadState.Idle
+        _states.value[id] ?: if (isInstalled(id)) {
+            DownloadState.Done(recordedChecksum(id).orEmpty(), sizeOnDisk(id))
+        } else {
+            DownloadState.Idle
+        }
+
+    /** First launch with no internet: copy the model that is packed inside the APK. */
+    private fun installBundled() {
+        val target = fileFor(STARTER_MODEL_ID)
+        if (target.exists() && recordedChecksum(STARTER_MODEL_ID) != null) return
+        runCatching {
+            val temp = File(dir, "$STARTER_MODEL_ID.part")
+            context.assets.open("$STARTER_MODEL_ID.onnx").use { input ->
+                temp.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+            }
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) error("could not move bundled model")
+            val sha = sha256(target)
+            sidecarFor(STARTER_MODEL_ID).writeText(sha)
+            _states.value = _states.value + (STARTER_MODEL_ID to DownloadState.Done(sha, target.length()))
+            log.log(
+                SecurityEventType.MODEL_LOADED,
+                "INFO",
+                "model" to STARTER_MODEL_ID,
+                "source" to "bundled",
+                "sha256" to sha
+            )
+        }
+    }
 
     fun download(id: String) {
         val info = modelById(id)
@@ -65,7 +98,13 @@ class ModelRepository(
                     val sha = sha256(fileFor(id))
                     sidecarFor(id).writeText(sha)
                     _states.value = _states.value + (id to DownloadState.Done(sha, fileFor(id).length()))
-                    log.log(SecurityEventType.MODEL_LOADED, "INFO", "model" to id, "sha256" to sha, "url" to url)
+                    log.log(
+                        SecurityEventType.MODEL_LOADED,
+                        "INFO",
+                        "model" to id,
+                        "sha256" to sha,
+                        "url" to url
+                    )
                     return@launch
                 } else {
                     lastError = result.exceptionOrNull()?.message ?: "download failed"
@@ -83,7 +122,7 @@ class ModelRepository(
 
     /**
      * Loads the model bytes and verifies the recorded SHA-256 first.
-     * A mismatch logs MODEL_CHECKSUM_FAILED and returns failure.
+     * A mismatch logs MODEL_CHECKSUM_FAILED and blocks the load.
      */
     fun loadVerified(id: String): Result<ByteArray> {
         val file = fileFor(id)
@@ -99,7 +138,7 @@ class ModelRepository(
                 "expected" to expected,
                 "actual" to actual
             )
-            return Result.failure(IllegalStateException("Checksum mismatch"))
+            return Result.failure(IllegalStateException("Checksum mismatch — model blocked"))
         }
         return runCatching { file.readBytes() }
     }
@@ -126,6 +165,10 @@ class ModelRepository(
                         }
                     }
                 }
+            }
+            if (temp.length() < 1024L) {
+                temp.delete()
+                error("Downloaded file is too small")
             }
             if (target.exists()) target.delete()
             if (!temp.renameTo(target)) error("Could not store model")

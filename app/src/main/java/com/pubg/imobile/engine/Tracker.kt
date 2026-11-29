@@ -7,7 +7,7 @@ import kotlin.math.hypot
 
 /**
  * Multi-object tracker. IoU plus centre distance assignment, temporal consistency,
- * and one self-identification seed from the lower-centre prior.
+ * a short-box bot relabel and one self-identification seed from the lower-centre prior.
  */
 class Tracker {
 
@@ -25,7 +25,13 @@ class Tracker {
         nextId = 1
     }
 
-    fun update(detections: List<Detection>, frameWidth: Float, frameHeight: Float): List<Track> {
+    fun update(
+        rawDetections: List<Detection>,
+        frameWidth: Float,
+        frameHeight: Float,
+        botHeightCutoff: Float
+    ): List<Track> {
+        val detections = rawDetections.map { relabel(it, frameHeight, botHeightCutoff) }
         val diagonal = hypot(frameWidth, frameHeight).coerceAtLeast(1f)
         val maxCentreDistance = diagonal * 0.16f
         val usedDetections = BooleanArray(detections.size)
@@ -67,6 +73,13 @@ class Tracker {
         return tracks.sortedByDescending { it.det.confidence }
     }
 
+    /** A box shorter than the cut-off fraction of the screen is reported as a bot. */
+    private fun relabel(det: Detection, frameHeight: Float, cutoff: Float): Detection {
+        if (det.cls != DetClass.PLAYER) return det
+        val short = det.height < frameHeight * cutoff.coerceIn(0.03f, 0.5f)
+        return if (short) det.copy(cls = DetClass.BOT) else det
+    }
+
     private fun resolveSelf(frameWidth: Float, frameHeight: Float) {
         val currentSelf = tracks.firstOrNull { it.id == selfId }
         if (currentSelf != null) {
@@ -85,7 +98,7 @@ class Tracker {
         val priorX = frameWidth * 0.5f
         val priorY = frameHeight * 0.78f
         val candidate = tracks
-            .filter { it.det.cls == DetClass.PLAYER || it.det.cls == DetClass.BOT }
+            .filter { it.det.cls == DetClass.PLAYER }
             .minByOrNull { hypot(it.det.cx - priorX, it.det.cy - priorY) }
             ?: return
         val distance = hypot(candidate.det.cx - priorX, candidate.det.cy - priorY)

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sanjoy Hack</string>
-    <string name="accessibility_label">Sanjoy Hack gestures</string>
-    <string name="accessibility_description">Sends aim and recoil corrections to BGMI as ordinary touch drags. Reads only what is on screen.</string>
+    <string name="accessibility_label">Sanjoy Hack touch</string>
+    <string name="accessibility_description">Sends short drag gestures to BGMI for head aim and recoil suppression. Only used while BGMI is on screen.</string>
     <string name="capture_channel_name">Screen capture</string>
-    <string name="capture_channel_desc">Ongoing notice while the companion watches the screen.</string>
-    <string name="notif_title">Sanjoy Hack is running</string>
-    <string name="notif_text">Watching the screen for visible players</string>
+    <string name="capture_channel_desc">Keeps the AI running while you are in the game.</string>
+    <string name="notif_title">Sanjoy Hack is watching the screen</string>
+    <string name="notif_text">Boxes and head aim are active. Tap to open the panel settings.</string>
     <string name="notif_action_stop">Stop</string>
 </resources>

@@ -8,7 +8,8 @@ data class ModelInfo(
     val urls: List<String>,
     val labels: List<String>,
     val inputSize: Int,
-    val providesHeadKeypoint: Boolean
+    val providesHeadKeypoint: Boolean,
+    val bundled: Boolean = false
 )
 
 /**
@@ -30,23 +31,29 @@ val COCO_LABELS: List<String> = listOf(
     "toothbrush"
 )
 
+/** Classes the detector accepts once decoded. Everything else is discarded. */
+val ACCEPTED_CLASSES: Set<Int> = setOf(0)
+
+const val STARTER_MODEL_ID = "yolov8n"
+
 val MODEL_CATALOG: List<ModelInfo> = listOf(
     ModelInfo(
         id = "yolov8n",
-        name = "YOLOv8n · person detector",
-        description = "Stock YOLOv8 nano, 640×640, ONNX. Reliable person class, small file, runs on CPU/NNAPI.",
+        name = "YOLOv8n · person detector (bundled)",
+        description = "Ships inside the APK, so detection works on the very first run with no internet. 640×640 ONNX, person class, CPU/NNAPI.",
         approxBytes = 12_200_000L,
         urls = listOf(
             "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n.onnx"
         ),
         labels = COCO_LABELS,
         inputSize = 640,
-        providesHeadKeypoint = false
+        providesHeadKeypoint = false,
+        bundled = true
     ),
     ModelInfo(
         id = "yolo11n",
-        name = "YOLO11n · person detector",
-        description = "Newer YOLO11 nano, 640×640, ONNX. Same person class, tighter boxes on small targets.",
+        name = "YOLO11n · tighter small-target boxes",
+        description = "Newer YOLO11 nano, 640×640 ONNX. Download only. Same person class, tighter boxes on far targets.",
         approxBytes = 11_400_000L,
         urls = listOf(
             "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.onnx"

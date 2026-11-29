@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_deep">#FF07090C</color>
+    <color name="deep_black">#FF07090C</color>
+    <color name="accent_green">#FF2BE38A</color>
+    <color name="notif_white">#FFFFFFFF</color>
 </resources>

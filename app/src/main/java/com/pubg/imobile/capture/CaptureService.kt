@@ -35,6 +35,7 @@ class CaptureService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var projection: MediaProjection? = null
+    private var callback: MediaProjection.Callback? = null
     private val container get() = (application as CompanionApp).container
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -60,10 +61,10 @@ class CaptureService : Service() {
 
     private fun begin(intent: Intent) {
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, -1)
-        @Suppress("DEPRECATION")
         val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
         } else {
+            @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_DATA)
         }
         if (resultCode == -1 || data == null) {
@@ -79,14 +80,17 @@ class CaptureService : Service() {
             return
         }
         projection = mediaProjection
-        mediaProjection.registerCallback(object : MediaProjection.Callback() {
+        val cb = object : MediaProjection.Callback() {
             override fun onStop() {
                 container.engine.onProjectionRevoked()
                 OverlayService.stop(this@CaptureService)
                 container.markEngineRunning(false)
+                stopForegroundCompat()
                 stopSelf()
             }
-        }, Handler(Looper.getMainLooper()))
+        }
+        callback = cb
+        mediaProjection.registerCallback(cb, Handler(Looper.getMainLooper()))
 
         container.markEngineRunning(true)
         scope.launch(Dispatchers.IO) {
@@ -95,6 +99,7 @@ class CaptureService : Service() {
                 when (outcome) {
                     is StartOutcome.Started -> {
                         container.engine.attachCapture(mediaProjection)
+                        container.engine.noteStatus("Capturing the whole screen")
                         if (Settings.canDrawOverlays(this@CaptureService)) {
                             OverlayService.start(this@CaptureService)
                         }
@@ -102,11 +107,11 @@ class CaptureService : Service() {
                     }
                     is StartOutcome.Blocked -> {
                         container.engine.noteStatus(outcome.reasons.firstOrNull() ?: "Blocked")
-                        shutdown("blocked")
+                        shutdown("blocked: ${outcome.reasons.firstOrNull()}")
                     }
                     is StartOutcome.Failed -> {
                         container.engine.noteStatus(outcome.message)
-                        shutdown("failed")
+                        shutdown("failed: ${outcome.message}")
                     }
                 }
             }
@@ -114,25 +119,16 @@ class CaptureService : Service() {
     }
 
     private fun stopForegroundCompat() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     private fun startForegroundSafely(notification: Notification) {
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    CompanionApp.NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                )
-            } else {
-                startForeground(CompanionApp.NOTIFICATION_ID, notification)
-            }
+            startForeground(
+                CompanionApp.NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
         }
     }
 
@@ -174,7 +170,9 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
-        runCatching { projection?.unregisterCallback(object : MediaProjection.Callback() {}) }
+        val cb = callback
+        if (cb != null) runCatching { projection?.unregisterCallback(cb) }
+        callback = null
         projection = null
         super.onDestroy()
     }
@@ -196,7 +194,9 @@ class CaptureService : Service() {
         }
 
         fun stopContext(context: Context) {
-            runCatching { context.startService(Intent(context, CaptureService::class.java).setAction(ACTION_STOP)) }
+            runCatching {
+                context.startService(Intent(context, CaptureService::class.java).setAction(ACTION_STOP))
+            }
         }
     }
 }

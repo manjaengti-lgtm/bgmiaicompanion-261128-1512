@@ -11,8 +11,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
 import com.pubg.imobile.model.Backend
-import com.pubg.imobile.model.Detection
 import com.pubg.imobile.model.DetClass
+import com.pubg.imobile.model.Detection
 import com.pubg.imobile.model.NormProfile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -24,20 +24,9 @@ import java.nio.FloatBuffer
  */
 class OnnxDetector {
 
-    companion object {
-        /** COCO class index 0 is "person". Every other COCO class is scenery for our purpose. */
-        const val PERSON_CLASS_INDEX = 0
-        /** COCO indices that can still be a person on screen: person, bicycle, car, motorbike, bus, truck. */
-        val ACCEPTED_CLASSES = intArrayOf(0, 1, 2, 3, 5, 7)
-        /** Boxes shorter than this in source pixels are reported as bots, not players. */
-        const val BOT_MAX_HEIGHT_PX = 34f
-    }
-
-
     private var env: OrtEnvironment? = null
     private var session: OrtSession? = null
     private var inputName: String = ""
-    private var outputName: String = ""
     private var loadedSize: Int = 640
     private var labelCount: Int = 80
 
@@ -70,17 +59,12 @@ class OnnxDetector {
                 options.setIntraOpNumThreads(2)
                 options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 if (candidate == Backend.NNAPI) {
-                    try {
-                        options.addNnapi()
-                    } catch (t: Throwable) {
-                        options.setIntraOpNumThreads(2)
-                    }
+                    runCatching { options.addNnapi() }
                 }
                 val created = environment.createSession(bytes, options)
                 env = environment
                 session = created
                 inputName = created.inputNames.first()
-                outputName = created.outputNames.first()
                 backend = candidate
                 return Result.success(candidate)
             } catch (t: Throwable) {
@@ -91,7 +75,50 @@ class OnnxDetector {
     }
 
     /**
-     * @param region optional sub-rectangle of [source] to run on (the central upscaled pass).
+     * Long-axis tiling: the frame is cut into three overlapping strips (12%) along its longer
+     * side, each strip is run separately so a distant target stays large, and the boxes are
+     * merged back into full-frame coordinates.
+     */
+    fun detectTiled(
+        source: Bitmap,
+        profile: NormProfile,
+        classThresholds: FloatArray,
+        nmsIou: Float,
+        maxBoxes: Int = 36
+    ): List<Detection> {
+        if (session == null) return emptyList()
+        val vertical = source.height >= source.width
+        val long = if (vertical) source.height else source.width
+        if (long < 760) return detect(source, null, profile, classThresholds, nmsIou, maxBoxes)
+
+        val strips = 3
+        val step = long / strips
+        val overlap = (step * 0.12f).toInt()
+        val collected = ArrayList<Detection>(64)
+        var firstPre = 0f
+        var firstInfer = 0f
+        for (i in 0 until strips) {
+            val start = (i * step - overlap).coerceAtLeast(0)
+            val end = ((i + 1) * step + overlap).coerceAtMost(long)
+            val region = if (vertical) {
+                Rect(0, start, source.width, end)
+            } else {
+                Rect(start, 0, end, source.height)
+            }
+            if (region.width() < 24 || region.height() < 24) continue
+            collected.addAll(detect(source, region, profile, classThresholds, nmsIou, maxBoxes))
+            if (i == 0) {
+                firstPre = lastPreMs
+                firstInfer = lastInferMs
+            }
+        }
+        lastPreMs = firstPre
+        lastInferMs = firstInfer
+        return suppress(collected, nmsIou).take(maxBoxes)
+    }
+
+    /**
+     * @param region optional sub-rectangle of [source] to run on (a tile or the centre pass).
      * Returns detections already mapped into full [source] pixel coordinates.
      */
     fun detect(
@@ -100,7 +127,7 @@ class OnnxDetector {
         profile: NormProfile,
         classThresholds: FloatArray,
         nmsIou: Float,
-        maxBoxes: Int = 30
+        maxBoxes: Int = 24
     ): List<Detection> {
         lastPreMs = 0f
         lastInferMs = 0f
@@ -134,6 +161,7 @@ class OnnxDetector {
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
 
+        val neutral = profile == NormProfile.NEUTRAL
         for (channel in 0 until 3) {
             buffer.position(channel * size * size)
             for (index in pixels.indices) {
@@ -143,7 +171,7 @@ class OnnxDetector {
                     1 -> Color.green(c) / 255f
                     else -> Color.blue(c) / 255f
                 }
-                buffer.put(SceneAnalyzer.apply(raw, profile))
+                buffer.put(if (neutral) raw else SceneAnalyzer.apply(raw, profile))
             }
         }
         buffer.rewind()
@@ -166,6 +194,7 @@ class OnnxDetector {
                 val hasObjectness = channels.size == labelCount + 5
                 val classOffset = if (hasObjectness) 5 else 4
                 val classCount = minOf(labelCount, channels.size - classOffset)
+                if (classCount <= 0) return emptyList()
                 val anchors = channels[0].size
 
                 for (i in 0 until anchors) {
@@ -181,15 +210,10 @@ class OnnxDetector {
                         }
                     }
                     if (bestClass < 0) continue
-                    if (!ACCEPTED_CLASSES.contains(bestClass)) continue
+                    if (bestClass != 0) continue
                     val finalScore = if (hasObjectness) bestScore * objectness else bestScore
-                    var cls = classForIndex(bestClass)
-                    val boxHModel = channels[3][i]
-                    val boxHpx = boxHModel / scale
-                    // Stock COCO cannot know BGMI's bot class, so a very small humanoid
-                    // box is reported as a BOT candidate instead of a PLAYER.
-                    if (cls == DetClass.PLAYER && boxHpx < BOT_MAX_HEIGHT_PX) cls = DetClass.BOT
-                    val threshold = classThresholds.getOrElse(cls.ordinal) { 0.4f }
+                    val cls = DetClass.PLAYER
+                    val threshold = classThresholds.getOrElse(cls.ordinal) { 0.3f }
                     if (finalScore < threshold) continue
 
                     val cxModel = channels[0][i]
@@ -202,7 +226,8 @@ class OnnxDetector {
                     val right = ((cxModel + wModel / 2f) - padX) / scale + srcRect.left
                     val bottom = ((cyModel + hModel / 2f) - padY) / scale + srcRect.top
 
-                    if (right - left < 4f || bottom - top < 6f) continue
+                    if (right - left < 8f) continue
+                    if (bottom - top < 10f) continue
 
                     val boxW = right - left
                     val headX = (left + right) / 2f
@@ -226,20 +251,11 @@ class OnnxDetector {
             }
         }
 
-        val suppressed = suppress(raw, nmsIou)
-        return if (suppressed.size > maxBoxes) suppressed.sortedByDescending { it.confidence }.take(maxBoxes) else suppressed
+        return suppress(raw, nmsIou).take(maxBoxes)
     }
 
-    private fun classForIndex(index: Int): DetClass = when (index) {
-        0 -> DetClass.PLAYER
-        1 -> DetClass.BOT
-        2 -> DetClass.BEAST
-        3 -> DetClass.SNOW_PARTICLE
-        else -> DetClass.PLAYER
-    }
-
-    private fun suppress(input: List<Detection>, iouThreshold: Float): List<Detection> {
-        if (input.isEmpty()) return input
+    fun suppress(input: List<Detection>, iouThreshold: Float): List<Detection> {
+        if (input.size < 2) return input
         val sorted = input.sortedByDescending { it.confidence }.toMutableList()
         val kept = ArrayList<Detection>(sorted.size)
         while (sorted.isNotEmpty()) {
@@ -248,11 +264,7 @@ class OnnxDetector {
             val iterator = sorted.iterator()
             while (iterator.hasNext()) {
                 val other = iterator.next()
-                if (other.cls == best.cls && iou(best, other) > iouThreshold) {
-                    iterator.remove()
-                } else if (other.cls != best.cls && iou(best, other) > 0.75f) {
-                    iterator.remove()
-                }
+                if (other.cls == best.cls && iou(best, other) > iouThreshold) iterator.remove()
             }
         }
         return kept

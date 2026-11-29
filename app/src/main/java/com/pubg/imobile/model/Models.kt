@@ -21,15 +21,18 @@ object Provider {
     val ALL = listOf(AUTO, NNAPI, CPU)
 
     fun label(value: String): String = when (value) {
-        NNAPI -> "NNAPI hardware (GPU/DSP via driver)"
-        CPU -> "CPU only (XNNPACK, always available)"
+        NNAPI -> "Hardware (GPU/DSP via driver)"
+        CPU -> "CPU only (always available)"
         else -> "Auto — hardware first, CPU fallback"
     }
 }
 
 enum class SecurityEventType {
+    ENGINE_STARTED,
     CAPTURE_STARTED,
     CAPTURE_STOPPED,
+    CAPTURE_STALL,
+    SURFACE_LOST,
     PERMISSION_REVOKED,
     OVERLAY_OBSCURED,
     THERMAL_WARNING,
@@ -37,8 +40,13 @@ enum class SecurityEventType {
     MODEL_CHECKSUM_FAILED,
     CRASH_RECOVERED,
     COMPAT_BLOCKED,
+    SELF_IDENTIFIED,
+    ARM_ON,
+    ARM_OFF,
     AIM_ENGAGED,
-    RECOIL_BURST
+    RECOIL_BURST,
+    SPRAY_RECORDED,
+    SETTING_CHANGED
 }
 
 @Serializable
@@ -141,25 +149,27 @@ data class AppSettings(
     val assistDelayMinMs: Int = 60,
     val assistDelayMaxMs: Int = 110,
     val aimSensitivity: Float = 1.0f,
+    val aimSmoothing: Float = 0.55f,
+    val aimRadiusPx: Float = 340f,
     val recoilSensitivity: Float = 1.0f,
     val recoilPull: Float = 1.0f,
-    val aimRadiusPx: Float = 340f,
     val crosshairX: Float = 0.5f,
     val crosshairY: Float = 0.5f,
     val crosshairSize: Float = 1.0f,
     val crosshairColor: Int = 0xFF2BE38A.toInt(),
     val showBots: Boolean = true,
     val onlyEnemies: Boolean = false,
+    val botHeightCutoff: Float = 0.12f,
     val targetFps: Int = 30,
     val confPlayer: Float = 0.20f,
     val confBot: Float = 0.35f,
-    val confBeast: Float = 0.30f,
-    val confSnow: Float = 0.35f,
+    val confBeast: Float = 0.45f,
+    val confSnow: Float = 0.50f,
     val nmsIou: Float = 0.45f,
     val upscalePass: Boolean = true,
-    /** Full-height tile columns for the detail pass: 2 = halves, 3 = thirds, 4 = quarters. */
-    val tileColumns: Int = 3,
+    val tiling: Boolean = true,
     val occlusionDim: Boolean = true,
+    val hudCloakEnabled: Boolean = true,
     val healthEnabled: Boolean = true,
     val jitterEnabled: Boolean = true,
     val preferNnapi: Boolean = true,
@@ -173,6 +183,7 @@ data class AppSettings(
     val colorPlayer: Int = 0xFF2BE38A.toInt(),
     val colorBot: Int = 0xFFFFC53D.toInt(),
     val colorBeast: Int = 0xFFB04DFF.toInt(),
+    val colorSnow: Int = 0xFFE8EDF2.toInt(),
     val colorSelf: Int = 0xFF3DC8FF.toInt(),
     val showFps: Boolean = true,
     val showPlayers: Boolean = true,

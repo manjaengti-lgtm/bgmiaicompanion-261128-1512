@@ -9,10 +9,11 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import com.pubg.imobile.data.AppPackages
 
 /**
  * Synthetic touch layer. Nothing inside BGMI — every drag is an Android gesture dispatched
- * through the accessibility framework.
+ * through the accessibility framework, and only while the game owns the screen.
  */
 class CompanionAccessibilityService : AccessibilityService() {
 
@@ -44,21 +45,25 @@ class CompanionAccessibilityService : AccessibilityService() {
         busy = false
     }
 
+    /** Package of whatever app owns the screen right now, or null if unknown. */
+    fun foregroundPackage(): String? = runCatching {
+        rootInActiveWindow?.packageName?.toString()
+    }.getOrNull()
+
+    fun isGameForeground(): Boolean = foregroundPackage() == AppPackages.BGMI_PACKAGE
+
     /**
-     * One short drag. Overlapping gestures are skipped rather than queued, so a slow frame
-     * never builds a backlog of stale corrections.
+     * One short drag that begins exactly at the crosshair, so the path is a straight line and
+     * the whole distance is real screen pixels. Overlapping gestures are skipped, never queued.
      */
-    fun dragBy(dx: Float, dy: Float, durationMs: Long) {
+    fun dragBy(startX: Float, startY: Float, dx: Float, dy: Float, durationMs: Long) {
         if (busy) return
         if (dx == 0f && dy == 0f) return
-        val metrics = resources.displayMetrics
-        val startX = metrics.widthPixels * 0.5f
-        val startY = metrics.heightPixels * 0.62f
         val path = Path().apply {
             moveTo(startX, startY)
             lineTo(startX + dx, startY + dy)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceAtLeast(12L))
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(12L, 120L))
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         busy = true
         val dispatched = runCatching {
@@ -72,9 +77,7 @@ class CompanionAccessibilityService : AccessibilityService() {
                 }
             }, handler)
         }.getOrDefault(false)
-        if (!dispatched) {
-            busy = false
-        }
+        if (!dispatched) busy = false
     }
 
     companion object {
