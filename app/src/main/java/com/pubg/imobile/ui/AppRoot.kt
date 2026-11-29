@@ -31,13 +31,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.pubg.imobile.CompanionApp
 import com.pubg.imobile.model.AppSettings
+import com.pubg.imobile.ui.hub.OnboardingScreen
 import com.pubg.imobile.ui.screens.AboutScreen
 import com.pubg.imobile.ui.screens.DashboardScreen
 import com.pubg.imobile.ui.screens.DetectionScreen
 import com.pubg.imobile.ui.screens.HomeScreen
 import com.pubg.imobile.ui.screens.LogScreen
 import com.pubg.imobile.ui.screens.ModelsScreen
-import com.pubg.imobile.ui.screens.OnboardingScreen
 import com.pubg.imobile.ui.screens.PanelSetupScreen
 import com.pubg.imobile.ui.screens.PerformanceScreen
 import com.pubg.imobile.ui.screens.PermissionsScreen
